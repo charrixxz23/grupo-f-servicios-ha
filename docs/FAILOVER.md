@@ -2,11 +2,11 @@
 
 ## API
 
-Escala a 3 API, inicia `sondeo.sh` y ejecuta `falla.sh app`. Docker detiene una instancia; Nginx pasivo la retira al observar fallas y continúa con las restantes. El sondeo de salud y las escrituras de prueba no son equivalentes: revise ambos CSV.
+Escala a 3 API, inicia `sondeo.sh` y ejecuta `falla.sh app`. Docker detiene una instancia; Nginx pasivo la retira al observar fallas y continúa con las restantes. Use `bash scripts/sondeo.sh 60 0.2 /health/ready`: el valor predeterminado revisa Redis y MySQL, y el CSV conserva HTTP 5xx y `000` para el resumen de consola. El sondeo de readiness y las escrituras de prueba no son equivalentes: revise ambos CSV.
 
 ## Redis
 
-Tres Sentinels con quórum 2 detectan el primario tras 5 s y promueven una réplica. IORedis redescubre el master usando el nombre lógico. El endpoint de escritura espera los acuses de las dos réplicas (`WAIT 2 1500`) antes de responder éxito; las escrituras sin ambos acuses se devuelven como error. Esto reduce la ventana de pérdida, pero la replicación sigue siendo asíncrona y AOF cada segundo no asegura confirmación durable síncrona. Si una réplica no responde, la API rechaza la escritura tras el límite. `falla.sh redis` pausa el contenedor primario para conservar su nombre DNS en la red mientras Sentinel elige el nuevo primario; después comprueba directamente allí el valor previamente escrito y reanuda el nodo. Su duración estimada cubre desde la inyección hasta la promoción y esa comprobación de datos, no la reconexión de cada cliente API. Reporte además el rol Sentinel, el servicio promovido, valor de prueba y errores del sondeo.
+Tres Sentinels con quórum 2 usan `down-after-milliseconds=2000` como valor que se debe medir; reducirlo podría acelerar detección y también elevar falsos positivos ante pausas de CPU/red. No se afirma mejora sin ensayo. IORedis redescubre el master usando el nombre lógico. El endpoint de caché espera los acuses de dos réplicas (`WAIT 2 1500`). `POST /api/records` conserva contrato HTTP y trata Redis como best-effort con timeout configurable (`REDIS_WRITE_TIMEOUT_MS`, por defecto 200 ms); SQL sigue siendo requisito para devolver 201. `falla.sh redis --modo pause|stop|kill` compara congelación sin RST con detención o señal fatal; `pause` no equivale a crash. El modo `todo` ejecuta app, Redis y MySQL en secuencia bajo un sondeo común de al menos 360 s y genera un resumen único. Todas las métricas nuevas quedan **PENDIENTES DE MEDIR** hasta ejecutar el script y revisar sus artefactos.
 
 ## MySQL
 

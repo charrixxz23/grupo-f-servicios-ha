@@ -20,11 +20,11 @@ for rep in $(seq 1 "$reps"); do
   api_file="results/raw/${name}_api.log"
   if command -v wrk >/dev/null 2>&1; then wrk -t2 -c"$concurrency" -d"$duration" "http://127.0.0.1:$(api_port)/api/status" >"$api_file"; rps="$(awk '/Requests\/sec:/{print $2}' "$api_file")"; p99="$(awk '/99%/{print $2}' "$api_file" | tail -n1 | sed 's/ms//')"
   elif command -v hey >/dev/null 2>&1; then hey -z "$duration" -c "$concurrency" "http://127.0.0.1:$(api_port)/api/status" >"$api_file"; rps="$(awk '/Requests per second:/{print $4}' "$api_file")"; p99="$(awk '/99%/{print $2}' "$api_file" | sed 's/[^0-9.]//g')"
-  else DURATION="$duration" CONCURRENCY="$concurrency" REPLICAS=3 RESULT_NAME="$name" "${dc[@]}" --profile tools run --rm -e DURATION -e CONCURRENCY -e REPLICAS -e RESULT_NAME loadgen node /work/load.mjs >"$api_file" 2>&1; rps="$(sed -n 's/.*"requestsPerSecond"[[:space:]]*:[[:space:]]*\([0-9.]*\).*/\1/p' "$api_file" | tail -n1)"; p99="$(sed -n 's/.*"p99Ms"[[:space:]]*:[[:space:]]*\([0-9.]*\).*/\1/p' "$api_file" | tail -n1)"; fi
+  else DURATION="$duration" CONCURRENCY="$concurrency" REPLICAS=3 RESULT_NAME="$name" "${dc[@]}" --profile tools run --rm -e DURATION -e CONCURRENCY -e REPLICAS -e RESULT_NAME loadgen node /work/load.mjs >"$api_file" 2>&1; rps="$(sed -n 's/.*"rps"[[:space:]]*:[[:space:]]*\([0-9.]*\).*/\1/p' "$api_file" | tail -n1)"; p99="$(sed -n 's/.*"p99_ms"[[:space:]]*:[[:space:]]*\([0-9.]*\).*/\1/p' "$api_file" | tail -n1)"; fi
   echo "$mode,api,$rep,${rps:-NA},${p99:-NA},,,${api_file}" >>"$detail"
   redis_file="results/raw/${name}_redis.log"
   "${dc[@]}" exec -T redis-primary sh -ec 'redis-benchmark -a "$REDIS_PASSWORD" -n 10000 -t set,get' >"$redis_file" 2>&1
-  redis_rps="$(awk '/requests per second/{print $1; exit}' "$redis_file")"; redis_p99="$(awk '/99.00%/{print $3; exit}' "$redis_file")"
+  redis_rps="$(awk '/requests per second/{print $1; exit}' "$redis_file")"; redis_p99="$(awk '/99.00%/{print $4; exit}' "$redis_file")"
   echo "$mode,redis,$rep,${redis_rps:-NA},${redis_p99:-NA},,,${redis_file}" >>"$detail"
   before="$(cache_kb)"; asset_file="results/raw/${name}_assets.log"
   if command -v wrk >/dev/null 2>&1; then wrk -t2 -c"$concurrency" -d"$duration" http://127.0.0.1:8081/ >"$asset_file"; asset_rps="$(awk '/Requests\/sec:/{print $2}' "$asset_file")"; asset_p99="$(awk '/99%/{print $2}' "$asset_file" | tail -n1 | sed 's/ms//')"

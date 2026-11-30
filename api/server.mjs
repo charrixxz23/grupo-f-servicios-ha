@@ -48,6 +48,13 @@ async function dbRun(method, sql, params = []) {
   throw lastError;
 }
 let dbReady = false;
+async function cacheWriteBestEffort(key, value) {
+  const timeoutMs = Math.max(50, Number(process.env.REDIS_WRITE_TIMEOUT_MS || 200));
+  await Promise.race([
+    redis.set(key, value).then(() => true, () => false),
+    new Promise(resolve => setTimeout(() => resolve(false), timeoutMs)),
+  ]);
+}
 async function initDb() {
   for (let attempt = 1; attempt <= 90; attempt++) {
     try {
@@ -78,7 +85,7 @@ const server = http.createServer(async (req, res) => {
     if (!id || id.length > 100 || value.length > 10000) return json(res, 400, { error: 'invalid id or value' });
     try {
       await dbRun('execute', 'INSERT INTO records(id,value) VALUES(?,?) ON DUPLICATE KEY UPDATE value=VALUES(value)', [id, value]);
-      try { await redis.set(`record:${id}`, value); } catch {}
+      await cacheWriteBestEffort(`record:${id}`, value);
       return json(res, 201, { id, value, replica: os.hostname(), persisted: true });
     } catch (err) { return json(res, 503, { error: 'database temporarily unavailable', code: err.code || 'DB_ERROR', replica: os.hostname() }); }
   }

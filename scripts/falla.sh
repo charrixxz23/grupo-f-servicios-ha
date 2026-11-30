@@ -1,13 +1,46 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname -- "$0")/common.sh"
-[[ "${1:-}" == --help ]] && { echo 'Uso: bash scripts/falla.sh app|redis|mysql'; exit 0; }
-scenario="${1:-}"; [[ "$scenario" =~ ^(app|redis|mysql)$ ]] || die 'Use app, redis o mysql.'
+[[ "${1:-}" == --help ]] && { echo 'Uso: bash scripts/falla.sh app|redis|mysql|todo [--modo stop|kill|pause]'; exit 0; }
+scenario="${1:-}"; mode="pause"
+if [[ "${2:-}" == --modo ]]; then mode="${3:-}"; fi
+[[ "$scenario" =~ ^(app|redis|mysql|todo)$ ]] || die 'Use app, redis, mysql o todo.'
+[[ "$scenario" != redis || "$mode" =~ ^(stop|kill|pause)$ ]] || die 'Redis admite --modo stop, kill o pause.'
+if [[ "$scenario" == todo ]]; then
+  [[ -f .env ]] || die 'Falta .env; ejecute stack_up.sh.'
+  stamp="$(date +%Y%m%dT%H%M%S)"; mkdir -p results; summary="results/falla_todo_${stamp}.csv"
+  monitor="results/sondeo_todo_${stamp}.log"
+  bash scripts/sondeo.sh 360 0.2 /health/ready >"$monitor" 2>&1 & probe=$!
+  results=(); codes=()
+  for test in app redis mysql; do
+    log "Inyección secuencial: $test (sondeo común activo)."
+    if [[ "$test" == redis ]]; then
+      if bash scripts/falla.sh redis --modo pause; then rc=0; else rc=$?; fi
+    else
+      if bash scripts/falla.sh "$test"; then rc=0; else rc=$?; fi
+    fi
+    results+=("$test"); codes+=("$rc")
+    (( rc == 0 )) || log "El escenario $test terminó con código $rc; se conserva el estado observado."
+    sleep 5
+  done
+  wait "$probe" || true
+  probe_csv="$(sed -n 's/.* CSV=//p' "$monitor" | tail -n1)"
+  echo 'escenario,estado,http_5xx,http_000,mttr_ms,integridad_mysql,sondeo_csv' >"$summary"
+  for i in "${!results[@]}"; do
+    test="${results[$i]}"; rc="${codes[$i]}"; csv="$(ls -1t "results"/failover_*_${test}.csv 2>/dev/null | head -n1 || true)"; logfile="${csv%.csv}.log"
+    if [[ -n "$probe_csv" && -f "$probe_csv" ]]; then read -r f5 f0 < <(awk -F, 'NR>1{if($2~/^5[0-9][0-9]$/)a++; if($2=="000")b++} END{print a+0,b+0}' "$probe_csv"); else f5=NA; f0=NA; fi
+    mttr="$(sed -n 's/.*estimated_mttr_ms=\([0-9]*\).*/\1/p' "$logfile" 2>/dev/null | tail -n1)"; [[ -n "$mttr" ]] || mttr=NA
+    integrity="$(sed -n 's/.*integrity_match=\(true\|false\).*/\1/p' "$logfile" 2>/dev/null | tail -n1)"; [[ -n "$integrity" ]] || integrity=NA
+    printf '%s,%s,%s,%s,%s,%s,%s\n' "$test" "$([[ "$rc" == 0 ]] && echo completado || echo fallo)" "$f5" "$f0" "$mttr" "$integrity" "${probe_csv:-NA}" >>"$summary"
+  done
+  echo "Sondeo continuo >=360 s completado. Resumen agregado: $summary; salida sondeo: $monitor"
+  exit 0
+fi
 [[ -f .env ]] || die 'Falta .env; ejecute stack_up.sh.'
 mkdir -p results; run="$(date +%Y%m%dT%H%M%S)_${scenario}"; csv="results/failover_${run}.csv"; logf="results/failover_${run}.log"
 url="http://127.0.0.1:$(api_port)"; echo 'timestamp,status,latency_ms,replica' > "$csv"
 paused_redis=''
-restore() { if [[ -n "$paused_redis" ]]; then docker unpause "$paused_redis" >/dev/null 2>&1 || true; paused_redis=''; fi; "${COMPOSE[@]}" up -d --scale api=3 api mysql1 mysql2 mysql3 redis-primary redis-replica1 redis-replica2 sentinel1 sentinel2 sentinel3 >/dev/null 2>&1 || true; }
+restore() { if [[ -n "$paused_redis" ]]; then docker unpause "$paused_redis" >/dev/null 2>&1 || true; docker update --restart=unless-stopped "$paused_redis" >/dev/null 2>&1 || true; docker start "$paused_redis" >/dev/null 2>&1 || true; paused_redis=''; fi; "${COMPOSE[@]}" up -d --scale api=3 api mysql1 mysql2 mysql3 redis-primary redis-replica1 redis-replica2 sentinel1 sentinel2 sentinel3 >/dev/null 2>&1 || true; }
 cleanup() { local status=$?; trap - EXIT INT TERM; if [[ -n "${monitor:-}" ]]; then kill "$monitor" 2>/dev/null || true; wait "$monitor" 2>/dev/null || true; fi; restore; exit "$status"; }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -39,10 +72,15 @@ case "$scenario" in
       [[ " $ips " == *" $old_master_ip "* ]] && { victim="$service"; break; }
     done
     [[ -n "$victim" ]] || die "No se pudo mapear el primario Sentinel $old_master_ip a un servicio Redis."
-    echo "sentinel_master_before=$old_master_ip pausing_redis=$victim" >>"$logf"
+    echo "sentinel_master_before=$old_master_ip mode=$mode failing_redis=$victim" >>"$logf"
     paused_redis="$("${COMPOSE[@]}" ps -q "$victim" | head -n1)"
     [[ -n "$paused_redis" ]] || die "No se encontró contenedor Redis para $victim."
-    docker pause "$paused_redis" >>"$logf"; promoted=0; role=''; new_master_ip=''
+    case "$mode" in
+      pause) docker pause "$paused_redis" >>"$logf" ;;
+      stop) docker update --restart=no "$paused_redis" >/dev/null; docker stop "$paused_redis" >>"$logf" ;;
+      kill) docker update --restart=no "$paused_redis" >/dev/null; docker kill "$paused_redis" >>"$logf" ;;
+    esac
+    promoted=0; role=''; new_master_ip=''
     for i in $(seq 1 120); do
       new_master_ip="$(sentinel_master)"; role="$(sentinel_flags)"
       if [[ -n "$new_master_ip" && "$new_master_ip" != "$old_master_ip" && "$role" == *master* && "$role" != *disconnected* && "$role" != *s_down* && "$role" != *o_down* ]]; then promoted=1; break; fi
@@ -60,7 +98,7 @@ case "$scenario" in
     preserved=0; [[ "$cache_after" == *'survives-redis-primary-failure'* ]] && preserved=1
     echo "cache_after_promotion=$cache_after cache_value_preserved=$([[ "$preserved" == 1 ]] && echo true || echo false) cache_verified_on=$new_master_service" >>"$logf"
     [[ "$promoted" == 1 && "$preserved" == 1 ]] || die 'Redis no completó promoción con conservación del valor.'
-    docker unpause "$paused_redis" >>"$logf"; paused_redis='' ;;
+    if [[ "$mode" == pause ]]; then docker unpause "$paused_redis" >>"$logf"; paused_redis=''; else docker update --restart=unless-stopped "$paused_redis" >/dev/null; "${COMPOSE[@]}" up -d "$victim" >>"$logf"; paused_redis=''; fi ;;
   mysql) primary="$(curl -fsS "$url/api/status" | sed -n 's/.*"hostname":"\([^"]*\)".*/\1/p' | head -n1)"; [[ "$primary" =~ ^mysql[123]$ ]] || die "No se pudo identificar el primario MySQL (respuesta: $primary)."; echo "stopping_mysql=$primary" >> "$logf"; "${COMPOSE[@]}" stop "$primary" >>"$logf"; recovered=0; for i in $(seq 1 60); do code="$(curl -sS --max-time 3 -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d "{\"id\":\"${run}-recovery\",\"value\":\"write-after-election\"}" "$url/api/records" 2>/dev/null || true)"; if [[ "$code" == 201 ]]; then recovered=1; break; fi; sleep 1; done; echo "mysql_write_recovered=$recovered" >>"$logf"; [[ "$recovered" == 1 ]] || die 'MySQL no recuperó escrituras dentro de 60 segundos.'; "${COMPOSE[@]}" up -d "$primary" >/dev/null ;;
 esac
 failure_end="$(date +%s%3N)"; echo "recovered_at_ms=$failure_end estimated_mttr_ms=$((failure_end-failure_start))" | tee -a "$logf"
