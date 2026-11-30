@@ -10,9 +10,15 @@ En WSL, use `ps -eLf`, `ps -L -p PID`, `top -H -p PID`, `ls /proc/PID/task`; den
 
 En cgroup v2: `cpu.max` expresa cuota/período; `memory.max` limita memoria; `memory.high` inicia reclamación/throttling; `pids.max` limita tareas; `memory.current`, `pids.current`, `cpu.stat`, `memory.events` y `memory.pressure` exponen estado. `scripts/kernel_audit.sh servicio` lee los valores efectivos del cgroup raíz del contenedor y los compara con `docker inspect`. La plataforma puede montar un cgroup namespace privado. Confirme que los archivos existen; no infiera el límite desde la configuración declarada.
 
-`oom_score_adj` negativo protege relativamente a los tres miembros MySQL; valores positivos hacen Redis y API más sacrificables que las bases. El proceso todavía puede morir si el grupo agota su presupuesto o el host entra en OOM.
+### Protección OOM por servicio
 
-La presión `high`/`oom` sólo corre en contenedores desechables. En esta ejecución, Docker Desktop reportó una reserva de 48 MiB, pero `/sys/fs/cgroup/memory.high` mostró `max` y el montaje cgroup del contenedor fue de solo lectura; por eso el ensayo moderado no activó `memory.events high` ni PSI. Se clasifica parcialmente validado. La prueba OOM aislada sí incrementó `oom_kill` y `dmesg -T` mostró `CONSTRAINT_MEMCG`/`Memory cgroup out of memory`; el proceso principal del contenedor terminó con código 0 aunque se marcó `OOMKilled=true`, porque stress-ng completó tras el OOM de su trabajador. WSL2 puede ocultar registros del kernel anfitrión y su PSI puede reflejar actividad agregada de la VM.
+La prioridad declarada es MySQL (`-500`), balanceador y Sentinel (`-200`), API (`+250`), Redis (`+300/+350`) y assets (`+400`). El valor negativo reduce la probabilidad relativa de selección en un OOM global del host; no es inmunidad. En un OOM de cgroup por `memory.max`, la competencia ocurre dentro de ese cgroup y `oom_score_adj` no evita que el kernel mate un proceso del grupo.
+
+Los límites Compose suman aproximadamente 7.75 GiB (7936 MiB) para los servicios principales, frente a un presupuesto WSL anotado de aproximadamente 5.8 GiB. Son máximos concurrentes, no memoria residente garantizada; planifique el ensayo en función de `memory.current`, `free -h` y `memory.events`, y evite ejecutar a la vez cargas de memoria fuera del stack.
+
+Los modos `redis-high`/`redis-oom` operan sobre `redis-pressure`, instancia Redis descartable en la red backend y sin volumen persistente. `REDIS_MAXMEMORY` con política `allkeys-lru` prueba evicción interna de Redis; memory.max/OOM es una acción del kernel sobre el cgroup. La evicción puede ocurrir antes del OOM y no equivale a él. El modo `redis-high` aborta si no consigue leer un `memory.high` numérico menor que `memory.max`; algunas configuraciones Docker Desktop montan el cgroup de solo lectura. En ese caso la medición queda pendiente, sin atribuir memory-reservation a `memory.high`.
+
+PSI y `memory.events` se deben leer en el mismo cgroup al que se aplica la presión. WSL2 puede ocultar registros del kernel anfitrión y su PSI puede reflejar actividad agregada de la VM.
 
 ## Memoria, filesystem y E/S (Módulo III)
 
