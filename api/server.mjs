@@ -25,6 +25,8 @@ const sentinels = (process.env.REDIS_SENTINELS || '').split(',').filter(Boolean)
 const redis = new Redis({ sentinels, name: process.env.REDIS_MASTER_NAME || 'ha-cache', password: process.env.REDIS_PASSWORD, sentinelPassword: process.env.REDIS_PASSWORD, sentinelRetryStrategy: n => Math.min(n * 250, 3000), retryStrategy: n => Math.min(n * 100, 2000), maxRetriesPerRequest: 2, enableReadyCheck: true });
 const mysqlNodes = (process.env.MYSQL_NODES || 'mysql1:3306,mysql2:3306,mysql3:3306').split(',').map(value => { const [host, p] = value.split(':'); return { host, port: Number(p || 3306) }; });
 const mysqlOptions = { user: process.env.MYSQL_USER || 'ha_app', password: process.env.MYSQL_PASSWORD, database: process.env.MYSQL_DATABASE || 'ha_lab', connectTimeout: 2000, enableKeepAlive: true, keepAliveInitialDelay: 0 };
+const mysqlPoolLimit = Number(process.env.MYSQL_POOL_LIMIT || 12);
+const mysqlWriterTtlMs = Number(process.env.MYSQL_WRITER_TTL_MS || 2000);
 let pool = null, writerHost = null, writerExpiresAt = 0, discoveringWriter = null;
 async function getWriterPool(force = false) {
   if (!force && pool && Date.now() < writerExpiresAt) return pool;
@@ -37,10 +39,10 @@ async function getWriterPool(force = false) {
         const [rows] = await connection.query('SELECT @@global.read_only AS read_only, @@global.report_host AS hostname');
         if (Number(rows[0].read_only) === 0) {
           if (!pool || writerHost !== node.host) {
-            const oldPool = pool; pool = mysql.createPool({ ...mysqlOptions, host: node.host, port: node.port, waitForConnections: true, connectionLimit: 12, queueLimit: 50 }); writerHost = node.host;
+            const oldPool = pool; pool = mysql.createPool({ ...mysqlOptions, host: node.host, port: node.port, waitForConnections: true, connectionLimit: mysqlPoolLimit, queueLimit: 50 }); writerHost = node.host;
             if (oldPool) void oldPool.end().catch(() => {});
           }
-          writerExpiresAt = Date.now() + 2000;
+          writerExpiresAt = Date.now() + mysqlWriterTtlMs;
           return pool;
         }
       } catch {}
