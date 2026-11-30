@@ -1,0 +1,15 @@
+services:
+  api: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
+  lb: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
+  assets: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
+  redis-primary: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
+  redis-replica1: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
+  redis-replica2: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
+  sentinel1: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
+  sentinel2: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
+  sentinel3: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
+  mysql1: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
+  mysql2: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
+  mysql3: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
+  db-setup: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
+  loadgen: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}

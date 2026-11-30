@@ -22,6 +22,12 @@ Resultados observados en WSL2 Ubuntu 6.18.58.1 con Docker Desktop Engine 29.9.2,
 
 ## Escalabilidad
 
+### Hipótesis de escalado y medición comparativa
+
+Hipótesis pendiente de contrastar con tres o más repeticiones por modo: la suma de cuotas de CPU (≈9.85) excede las 3 CPU visibles en WSL; Redis (0.5 CPU, 908 períodos de throttling previos) y MySQL (1 CPU) son compartidos por todas las réplicas y cada `/api/status` hace `INFO` en Redis y una consulta a MySQL. Estos datos son contexto del ensayo anterior, no una conclusión causal. Ejecute `bash scripts/bench_servicios.sh limits 3 30s 25` y `bash scripts/bench_servicios.sh nolimits 3 30s 25`, luego `python3 -I scripts/analisis_cuello.py` para comparar artefactos de nuevas corridas.
+
+Duración y concurrencia son parámetros explícitos. `load.sh` guarda, cuando las herramientas están disponibles, `iostat -dx 1`, `pidstat -d 1`, `cpu.stat`, `memory.current`, `pids.current`, procesos e hilos observables y `top -H`. El análisis informa muestras y percentiles registrados; no atribuye por sí mismo el cuello de botella. Nuevas comparaciones antes/después: **PENDIENTE DE MEDIR** (ejecutar ambos comandos anteriores en WSL con al menos tres repeticiones por servicio).
+
 Cada escenario ejecutó tres corridas de 10 s con concurrencia 10, idéntica consulta `/api/status`, calentamiento de 3 s y carga local. Promedios de `results/summary.csv`:
 
 | Réplicas API | RPS promedio | Latencia media | p95 promedio | p99 promedio | Errores / no 2xx |
