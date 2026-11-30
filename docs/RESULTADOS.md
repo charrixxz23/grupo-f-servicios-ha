@@ -38,7 +38,7 @@ Cada escenario ejecutó tres corridas de 10 s con concurrencia 10, idéntica con
 
 La segunda réplica aumentó el RPS promedio 2.6% frente a una; tres réplicas quedaron 7.8% por debajo de una. En esta carga pequeña no se observó escalado lineal; el cliente, el límite de 3 CPU de WSL, Docker Desktop y el acceso por disco Windows pueden dominar. La conclusión es específica a este ensayo. Consulte el gráfico [escalabilidad.svg](../results/escalabilidad.svg) y los JSON/CSV por corrida.
 
-Una corrida separada durante presión de memoria concurrente usó 25 conexiones durante 20 s: 8,240 solicitudes, 412 RPS, p99 210.2 ms y 0 errores. La prueba no produjo PSI ni `memory.events high`, así que sirve como medición de carga simultánea, no como evidencia de throttling por `memory.high`.
+El repositorio y el informe PDF contienen dos valores distintos para la corrida de presión de memoria: Markdown, 8,240 solicitudes / 412 RPS / p99 210.2 ms; PDF, 28,700 solicitudes / 1,435 RPS / p99 50.59 ms. **Ambos quedan a reconciliar contra `results/raw/pressure_high_*.json`**. Ejecute `bash scripts/verificar_cifras.sh`; hasta cotejar los JSON originales no se elige ninguna cifra ni se presenta como resuelta. La prueba histórica anotó que no produjo PSI ni `memory.events high`, de modo que la carga simultánea no demuestra throttling por `memory.high`.
 
 ## Failover medido
 

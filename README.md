@@ -43,12 +43,16 @@ El primer arranque crea un archivo `.env` local con credenciales aleatorias gene
 | `scripts/db_up.sh` | Inicializa y valida MySQL 8.4 Group Replication (3 miembros `ONLINE`, 1 `PRIMARY`). |
 | `scripts/verify_ha.sh` | Verifica salud HTTP, assets, quórum Sentinel, 3 nodos MySQL y escritura/lectura real. |
 | `scripts/scale.sh 1\|2\|3` | Escala la API horizontalmente sin detener MySQL ni Redis y comprueba balanceo. |
-| `scripts/load.sh [n] [reps] [dur] [conc]` | Ejecuta pruebas de carga repetidas y calcula promedios con `scripts/summarize.py`. |
-| `scripts/falla.sh app\|redis\|mysql` | Inyecta fallos controlados bajo sondeo continuo y mide MTTR, errores e integridad. |
-| `scripts/sondeo.sh [seg] [intervalo]` | Sondea disponibilidad HTTP continua y registra latencia y errores en CSV. |
-| `scripts/process_audit.sh [servicio]` | Audita procesos e hilos reales (Módulo I: `/proc/1/task`, `ps -L`, `top -H`). |
+| `scripts/load.sh [n] [reps=3] [dur=30s] [conc=25]` | Ejecuta carga y captura iostat, pidstat, cgroups, procesos/hilos y top cuando están disponibles. |
+| `scripts/bench_servicios.sh limits\|nolimits [reps=3] [dur=30s] [conc=25]` | Compara API, Redis y assets con presupuesto y sin límites; genera `results/summary_servicios.csv`. |
+| `scripts/falla.sh app\|redis\|mysql\|todo [--modo stop\|kill\|pause]` | Inyecta fallos; `todo` hace la secuencia app→Redis→MySQL bajo sondeo continuo. |
+| `scripts/sondeo.sh [seg=60] [intervalo=0.2] [ruta=/health/ready]` | Sondea readiness y clasifica HTTP 5xx y `000`. |
+| `scripts/process_audit.sh [servicio]` | Audita procesos e hilos reales; admite `assets` y `sentinel1`. |
 | `scripts/kernel_audit.sh [servicio]` | Audita cgroups v2 y `oom_score_adj` (Módulo II: `cpu.max`, `memory.max`, `pids.max`). |
-| `scripts/memory_pressure.sh high\|oom` | Ejecuta las pruebas aisladas de presión de memoria y OOM Killer en contenedor desechable. |
+| `scripts/memory_pressure.sh high\|oom\|redis-high\|redis-oom` | Prueba presión/OOM aislados; `redis-high` aborta si no puede verificar memory.high real. |
+| `scripts/io_audit.sh [repeticiones_assets=5]` | Guarda dispositivos, montajes, scheduler, volúmenes y una lectura de page cache. |
+| `python3 -I scripts/analisis_cuello.py` | Resume throttling, RPS/p99 y await/%util desde artefactos existentes. |
+| `scripts/verificar_cifras.sh` | Compara solicitudes/RPS/p99 desde JSON pressure_high existentes; declara pendiente si no existen. |
 
 *(Los módulos auxiliares `scripts/common.sh` y `scripts/summarize.py` son dependencias internas utilizadas por los scripts anteriores).*
 
@@ -59,5 +63,6 @@ El primer arranque crea un archivo `.env` local con credenciales aleatorias gene
 - [Presentación (PPTX)](docs/Grupo_F_Presentacion_HA.pptx)
 - [Guía de evidencias](EVIDENCIAS.md)
 - Documentación técnica adicional en `docs/` (`ARQUITECTURA.md`, `KERNEL.md`, `EXPERIMENTOS.md`, `FAILOVER.md`, `RESULTADOS.md`).
+- [Adiciones listas para el informe: hipótesis y comparación industrial](docs/INFORME_ADICIONES.md)
 
 > **Nota de privacidad:** En la versión pública del informe incluida en este repositorio se omitieron los números de cédula de los integrantes por privacidad, dado que el repositorio es de acceso público. Asimismo, el archivo `.env` real, los registros crudos (`results/raw/`) y las bitácoras locales (`*.log`) se excluyen del control de versiones.
