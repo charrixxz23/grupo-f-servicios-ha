@@ -169,11 +169,11 @@ services:
     pids_limit: 256
     oom_score_adj: -500
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
-      interval: 10s
+      test: ["CMD-SHELL", "mysqladmin ping -h127.0.0.1 -P3306 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
       timeout: 5s
-      retries: 18
-      start_period: 90s
+      retries: 30
+      start_period: 30s
   mysql2:
     image: mysql:8.4
     command: ["--server-id=102", "--report-host=mysql2", "--max-connections=60", "--innodb-buffer-pool-size=512M", "--log-bin=mysql-bin", "--binlog-format=ROW", "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--log-replica-updates=ON", "--binlog-checksum=NONE", "--plugin-load-add=group_replication.so", "--loose-group-replication-start-on-boot=OFF", "--loose-group-replication-local-address=mysql2:3306", "--loose-group-replication-group-seeds=mysql1:3306,mysql2:3306,mysql3:3306", "--loose-group-replication-group-name=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "--loose-group-replication-single-primary-mode=ON", "--loose-group-replication-enforce-update-everywhere-checks=OFF", "--loose-group-replication-communication-stack=MYSQL"]
@@ -189,11 +189,11 @@ services:
     pids_limit: 256
     oom_score_adj: -500
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
-      interval: 10s
+      test: ["CMD-SHELL", "mysqladmin ping -h127.0.0.1 -P3306 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
       timeout: 5s
-      retries: 18
-      start_period: 90s
+      retries: 30
+      start_period: 30s
   mysql3:
     image: mysql:8.4
     command: ["--server-id=103", "--report-host=mysql3", "--max-connections=60", "--innodb-buffer-pool-size=512M", "--log-bin=mysql-bin", "--binlog-format=ROW", "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--log-replica-updates=ON", "--binlog-checksum=NONE", "--plugin-load-add=group_replication.so", "--loose-group-replication-start-on-boot=OFF", "--loose-group-replication-local-address=mysql3:3306", "--loose-group-replication-group-seeds=mysql1:3306,mysql2:3306,mysql3:3306", "--loose-group-replication-group-name=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "--loose-group-replication-single-primary-mode=ON", "--loose-group-replication-enforce-update-everywhere-checks=OFF", "--loose-group-replication-communication-stack=MYSQL"]
@@ -209,18 +209,18 @@ services:
     pids_limit: 256
     oom_score_adj: -500
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
-      interval: 10s
+      test: ["CMD-SHELL", "mysqladmin ping -h127.0.0.1 -P3306 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
       timeout: 5s
-      retries: 18
-      start_period: 90s
+      retries: 30
+      start_period: 30s
   db-setup:
     build: ./mysql
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
       MYSQL_APP_PASSWORD: ${MYSQL_APP_PASSWORD:?Set MYSQL_APP_PASSWORD}
-    volumes: ["./mysql/cluster.js:/scripts/cluster.js:ro"]
-    command: ["printf '%s\\n' \"$$MYSQL_ROOT_PASSWORD\" | exec mysqlsh --uri=root@mysql1:3306 --passwords-from-stdin --js -f /scripts/cluster.js"]
+    volumes: ["./mysql/cluster.js:/scripts/cluster.js:ro", "./mysql/wait-and-run.sh:/scripts/wait-and-run.sh:ro"]
+    command: ["/bin/sh /scripts/wait-and-run.sh"]
     depends_on:
       mysql1: {condition: service_healthy}
       mysql2: {condition: service_healthy}
