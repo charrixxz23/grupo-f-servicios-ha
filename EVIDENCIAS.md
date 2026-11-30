@@ -4,10 +4,10 @@ Abra una terminal **Ubuntu (WSL2)**. Use esta carpeta en todas las capturas:
 
 ```bash
 cd /ruta/al/grupo-f-servicios-ha
-export PS1='\[\e[1;36m\][UTP-HA | WSL2 | \u]\[\e[0m\]:\[\e[1;33m\]\w\[\e[0m\]\$ '
+export PS1='\[\e[1;36m\][UTP-HA | WSL2 | \u | \D{%H:%M:%S}]\[\e[0m\]:\[\e[1;33m\]\w\[\e[0m\]\$ '
 ```
 
-Mantenga visible el PS1 y el prompt en las capturas. Capture la terminal con **Win+Shift+S** y guarde los PNG indicados en `evidence/capturas/`. Ejecute primero `bash scripts/stack_up.sh`; las pruebas con medidas sólo se capturan después de que sus archivos reales estén en `results/`. Nunca edite resultados para que aparenten éxito.
+Para el orden, requisitos, precondiciones y comandos de las 14 capturas, siga la [Guía secuencial de capturas de la ronda 2](evidence/capturas/GUIA_CAPTURAS.md). Mantenga visible el PS1 y la hora en cada captura. Capture la terminal con **Win+Shift+S** y guarde los PNG indicados en `evidence/capturas/`. Ejecute primero `bash scripts/stack_up.sh`; las pruebas con medidas sólo se capturan después de que sus archivos reales estén en `results/`. Nunca edite resultados para que aparenten éxito.
 
 | # / archivo PNG | Terminal y comando listo para pegar | Salida esperada / qué demuestra | Módulo / requisito |
 |---|---|---|---|
