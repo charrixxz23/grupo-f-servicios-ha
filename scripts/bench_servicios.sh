@@ -23,7 +23,7 @@ for rep in $(seq 1 "$reps"); do
   else DURATION="$duration" CONCURRENCY="$concurrency" REPLICAS=3 RESULT_NAME="$name" "${dc[@]}" --profile tools run --rm -e DURATION -e CONCURRENCY -e REPLICAS -e RESULT_NAME loadgen node /work/load.mjs >"$api_file" 2>&1; rps="$(sed -n 's/.*"rps"[[:space:]]*:[[:space:]]*\([0-9.]*\).*/\1/p' "$api_file" | tail -n1)"; p99="$(sed -n 's/.*"p99_ms"[[:space:]]*:[[:space:]]*\([0-9.]*\).*/\1/p' "$api_file" | tail -n1)"; fi
   echo "$mode,api,$rep,${rps:-NA},${p99:-NA},,,${api_file}" >>"$detail"
   redis_file="results/raw/${name}_redis.log"
-  "${dc[@]}" exec -T redis-primary sh -ec 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-benchmark --csv -n 10000 -t set,get' >"$redis_file" 2>&1
+  "${dc[@]}" exec -T redis-primary sh -ec 'redis-benchmark -a "$REDIS_PASSWORD" --csv -n 10000 -t set,get' >"$redis_file" 2>&1
   redis_rps="$(awk -F, 'NR==1 && $1 ~ /test/ {next} NR==1 || NR==2 {gsub(/"/,"",$2); if($2 ~ /^[0-9.]+$/){print $2; exit}}' "$redis_file")"; redis_p99="$(parse_p99_redis_csv "$redis_file")"
   echo "$mode,redis,$rep,${redis_rps:-NA},${redis_p99:-NA},,,${redis_file}" >>"$detail"
   before="$(cache_kb)"; asset_file="results/raw/${name}_assets.log"

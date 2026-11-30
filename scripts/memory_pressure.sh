@@ -76,7 +76,7 @@ if [[ "$mode" == redis-high || "$mode" == redis-oom ]]; then
   raw_prefix="results/raw/memory_pressure_${mode}_${stamp}"
   benchmark_p99() {
     local label="$1" rep="$2" raw="${raw_prefix}_${label}_${rep}.csv"
-    if ! docker exec "$id" sh -ec 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-benchmark --csv -n 1000 -t ping' >"$raw" 2>&1; then echo NA; return 0; fi
+    if ! docker exec "$id" sh -ec 'redis-benchmark -a "$REDIS_PASSWORD" --csv -n 1000 -t ping' >"$raw" 2>&1; then echo NA; return 0; fi
     parse_p99_redis_csv "$raw"
   }
   sample() {
@@ -95,9 +95,9 @@ if [[ "$mode" == redis-high || "$mode" == redis-oom ]]; then
   }
   for rep in 1 2 3; do p99="$(benchmark_p99 baseline "$rep")"; sample baseline "$rep" "$p99"; done
   if [[ "$mode" == redis-high ]]; then
-    docker exec "$id" sh -ec 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-benchmark -q -n 7000 -r 7000 -d 16384 -t set' >"${raw_prefix}_pressure.txt" 2>&1 & bench=$!
+    docker exec "$id" sh -ec 'redis-benchmark -a "$REDIS_PASSWORD" -q -n 7000 -r 7000 -d 16384 -t set' >"${raw_prefix}_pressure.txt" 2>&1 & bench=$!
   else
-    docker exec "$id" sh -ec 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-benchmark -q -n 100000 -r 100000 -d 65536 -t set' >"${raw_prefix}_pressure.txt" 2>&1 & bench=$!
+    docker exec "$id" sh -ec 'redis-benchmark -a "$REDIS_PASSWORD" -q -n 100000 -r 100000 -d 65536 -t set' >"${raw_prefix}_pressure.txt" 2>&1 & bench=$!
   fi
   for rep in 1 2 3; do p99="$(benchmark_p99 pressure "$rep")"; sample pressure "$rep" "$p99"; sleep 1; done
   while kill -0 "$bench" 2>/dev/null; do sample during monitor NA; sleep 1; done
@@ -107,7 +107,7 @@ if [[ "$mode" == redis-high || "$mode" == redis-oom ]]; then
     docker inspect -f '{{.State.OOMKilled}}' "$id" | tee -a "$logf"
     if ! docker run --rm --privileged --pid=host "$nsenter_image" sh -ec 'command -v nsenter >/dev/null 2>&1 || apk add --no-cache util-linux >/dev/null; nsenter -t 1 -m -- dmesg | grep -iE "oom|killed process" | tail -20' >>"$logf" 2>&1; then echo 'No fue posible leer dmesg con nsenter; WSL/kernel restringió el acceso.' | tee -a "$logf"; fi
   fi
-  echo "CSV=$out; logs crudos en $raw_prefix_*; resumen=$logf"
+  echo "CSV=$out; logs crudos en ${raw_prefix}_*; resumen=$logf"
   exit 0
 fi
 

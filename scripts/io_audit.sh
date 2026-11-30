@@ -11,17 +11,20 @@ if [[ "${1:-}" == --escritura ]]; then
   url="http://127.0.0.1:$(api_port)/api/records"
   services=(mysql1 mysql2 mysql3 redis-primary redis-replica1)
   declare -A ids before
+  delta() { if [[ "$1" =~ ^[0-9]+$ && "$2" =~ ^[0-9]+$ ]]; then echo $(( $1 - $2 )); else echo NA; fi; }
   snapshot() {
     local service="$1" id proc stat proc_read proc_write io_read io_write
     id="${ids[$service]}"
     proc="$(docker exec "$id" sh -ec 'cat /proc/1/io')" || { echo "ERROR: no se pudo leer /proc/1/io en $service." >&2; return 2; }
-    stat="$(docker exec "$id" sh -ec 'cat /sys/fs/cgroup/io.stat')" || { echo "ERROR: no se pudo leer io.stat en $service." >&2; return 2; }
-    [[ -n "$stat" ]] || { echo "ERROR: io.stat está vacío en $service; no se calcula delta." >&2; return 2; }
+    # io.stat es opcional: el controlador io puede no estar habilitado en el cgroup del contenedor (Docker Desktop).
+    stat="$(docker exec "$id" sh -ec 'cat /sys/fs/cgroup/io.stat' 2>/dev/null || true)"
     proc_read="$(awk '$1=="read_bytes:"{print $2}' <<<"$proc")"
     proc_write="$(awk '$1=="write_bytes:"{print $2}' <<<"$proc")"
     io_read="$(awk '{for(i=2;i<=NF;i++)if($i~/^rbytes=/){split($i,a,"=");sum+=a[2];found=1}}END{if(found)print sum}' <<<"$stat")"
     io_write="$(awk '{for(i=2;i<=NF;i++)if($i~/^wbytes=/){split($i,a,"=");sum+=a[2];found=1}}END{if(found)print sum}' <<<"$stat")"
-    [[ "$proc_read" =~ ^[0-9]+$ && "$proc_write" =~ ^[0-9]+$ && "$io_read" =~ ^[0-9]+$ && "$io_write" =~ ^[0-9]+$ ]] || { echo "ERROR: contadores incompletos en $service; no se calcula delta." >&2; return 2; }
+    [[ "$proc_read" =~ ^[0-9]+$ && "$proc_write" =~ ^[0-9]+$ ]] || { echo "ERROR: contadores de /proc/1/io incompletos en $service; no se calcula delta." >&2; return 2; }
+    [[ "$io_read" =~ ^[0-9]+$ ]] || io_read=NA
+    [[ "$io_write" =~ ^[0-9]+$ ]] || io_write=NA
     printf '%s\t%s\t%s\t%s\n' "$proc_read" "$proc_write" "$io_read" "$io_write"
   }
   {
@@ -48,7 +51,8 @@ if [[ "${1:-}" == --escritura ]]; then
       read -r br bw bir biw <<<"${before[$service]}"
       read -r ar aw air aiw <<<"$after"
       printf '%s después: PID1 read_bytes=%s write_bytes=%s; cgroup rbytes=%s wbytes=%s\n' "$service" "$ar" "$aw" "$air" "$aiw"
-      printf '%s deltas_bytes: PID1 read=%s write=%s; cgroup read=%s write=%s\n' "$service" "$((ar-br))" "$((aw-bw))" "$((air-bir))" "$((aiw-biw))"
+      printf '%s deltas_bytes: PID1 read=%s write=%s; cgroup read=%s write=%s\n' "$service" "$((ar-br))" "$((aw-bw))" "$(delta "$air" "$bir")" "$(delta "$aiw" "$biw")"
+      [[ "$air" == NA ]] && echo "$service: cgroup io.stat no disponible (controlador io no habilitado); solo se usan los contadores de /proc/1/io."
     done
     echo "Log=$out"
     (( failed == 0 )) || exit 2
