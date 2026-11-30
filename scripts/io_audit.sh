@@ -1,7 +1,60 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname -- "$0")/common.sh"
-[[ "${1:-}" == --help ]] && { echo 'Uso: bash scripts/io_audit.sh [repeticiones_assets=5]'; exit 0; }
+[[ "${1:-}" == --help ]] && { echo 'Uso: bash scripts/io_audit.sh [repeticiones_assets=5] | --escritura'; exit 0; }
+if [[ "${1:-}" == --escritura ]]; then
+  need docker; need curl; need awk
+  docker info >/dev/null 2>&1 || die 'Docker no está disponible.'
+  mkdir -p results
+  stamp="$(date +%Y%m%dT%H%M%S)"
+  out="results/io_audit_write_${stamp}.log"
+  url="http://127.0.0.1:$(api_port)/api/records"
+  services=(mysql1 mysql2 mysql3 redis-primary redis-replica1)
+  declare -A ids before
+  snapshot() {
+    local service="$1" id proc stat proc_read proc_write io_read io_write
+    id="${ids[$service]}"
+    proc="$(docker exec "$id" sh -ec 'cat /proc/1/io')" || { echo "ERROR: no se pudo leer /proc/1/io en $service." >&2; return 2; }
+    stat="$(docker exec "$id" sh -ec 'cat /sys/fs/cgroup/io.stat')" || { echo "ERROR: no se pudo leer io.stat en $service." >&2; return 2; }
+    [[ -n "$stat" ]] || { echo "ERROR: io.stat está vacío en $service; no se calcula delta." >&2; return 2; }
+    proc_read="$(awk '$1=="read_bytes:"{print $2}' <<<"$proc")"
+    proc_write="$(awk '$1=="write_bytes:"{print $2}' <<<"$proc")"
+    io_read="$(awk '{for(i=2;i<=NF;i++)if($i~/^rbytes=/){split($i,a,"=");sum+=a[2];found=1}}END{if(found)print sum}' <<<"$stat")"
+    io_write="$(awk '{for(i=2;i<=NF;i++)if($i~/^wbytes=/){split($i,a,"=");sum+=a[2];found=1}}END{if(found)print sum}' <<<"$stat")"
+    [[ "$proc_read" =~ ^[0-9]+$ && "$proc_write" =~ ^[0-9]+$ && "$io_read" =~ ^[0-9]+$ && "$io_write" =~ ^[0-9]+$ ]] || { echo "ERROR: contadores incompletos en $service; no se calcula delta." >&2; return 2; }
+    printf '%s\t%s\t%s\t%s\n' "$proc_read" "$proc_write" "$io_read" "$io_write"
+  }
+  {
+    echo "=== Auditoría de escritura por contenedor, $stamp ==="
+    echo 'Las cifras son bytes leídos de /proc/1/io y cgroup io.stat; no son atribución física del disco.'
+    echo 'Resolviendo contenedores activos...'
+    for service in "${services[@]}"; do
+      ids["$service"]="$("${COMPOSE[@]}" ps -q "$service" | head -n1)"
+      [[ -n "${ids[$service]}" ]] || { echo "ERROR: falta contenedor activo $service."; exit 2; }
+      before["$service"]="$(snapshot "$service")" || exit 2
+      read -r br bw bir biw <<<"${before[$service]}"
+      printf '%s antes: PID1 read_bytes=%s write_bytes=%s; cgroup rbytes=%s wbytes=%s\n' "$service" "$br" "$bw" "$bir" "$biw"
+    done
+    echo 'Enviando 2000 POST secuenciales al balanceador...'
+    ok=0; failed=0; started="$(date +%s)"
+    for i in $(seq 1 2000); do
+      code="$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d "{\"id\":\"ioaudit-${stamp}-${i}\",\"value\":\"io-audit-write\"}" "$url" 2>/dev/null || true)"
+      if [[ "$code" =~ ^2[0-9][0-9]$ ]]; then ok=$((ok+1)); else failed=$((failed+1)); fi
+    done
+    elapsed=$(( $(date +%s) - started ))
+    echo "POST total=2000 exitosos=$ok fallidos=$failed duracion_s=$elapsed"
+    for service in "${services[@]}"; do
+      after="$(snapshot "$service")" || exit 2
+      read -r br bw bir biw <<<"${before[$service]}"
+      read -r ar aw air aiw <<<"$after"
+      printf '%s después: PID1 read_bytes=%s write_bytes=%s; cgroup rbytes=%s wbytes=%s\n' "$service" "$ar" "$aw" "$air" "$aiw"
+      printf '%s deltas_bytes: PID1 read=%s write=%s; cgroup read=%s write=%s\n' "$service" "$((ar-br))" "$((aw-bw))" "$((air-bir))" "$((aiw-biw))"
+    done
+    echo "Log=$out"
+    (( failed == 0 )) || exit 2
+  } 2>&1 | tee "$out"
+  exit "${PIPESTATUS[0]}"
+fi
 reps="${1:-5}"; [[ "$reps" =~ ^[1-9][0-9]*$ ]] || die 'Indique repeticiones positivas.'
 mkdir -p results
 out="results/io_audit_$(date +%Y%m%dT%H%M%S).log"
