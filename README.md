@@ -20,6 +20,8 @@ El repositorio contiene el código del laboratorio, los scripts reproducibles de
 - Docker Engine y **Docker Compose v2**, `bash`, `curl`, `openssl` y `python3`.
 - Paquete `sysstat` (`iostat`, `pidstat`) y `procps` para auditorías de procesos y E/S.
 
+Para repetir la campaña de rendimiento wrk, instale además `wrk` en WSL2: `sudo apt install wrk`. Consulte el método, los datos E1–E9 y sus limitaciones en [docs/ESCALABILIDAD_WRK.md](docs/ESCALABILIDAD_WRK.md); los comandos de medición están en [docs/EXPERIMENTOS.md](docs/EXPERIMENTOS.md). `python3 scripts/resumen_wrk.py` resume archivos crudos existentes; no genera mediciones.
+
 ## Inicio rápido
 
 Desde la terminal Linux (WSL2 o VM), clona el repositorio y ejecuta:
@@ -64,5 +66,6 @@ El primer arranque crea un archivo `.env` local con credenciales aleatorias gene
 - [Guía de evidencias](EVIDENCIAS.md)
 - Documentación técnica adicional en `docs/` (`ARQUITECTURA.md`, `KERNEL.md`, `EXPERIMENTOS.md`, `FAILOVER.md`, `RESULTADOS.md`).
 - [Adiciones listas para el informe: hipótesis y comparación industrial](docs/INFORME_ADICIONES.md)
+- [Resultados wrk: escalado y cuello de botella](docs/ESCALABILIDAD_WRK.md)
 
 > **Nota de privacidad:** En la versión pública del informe incluida en este repositorio se omitieron los números de cédula de los integrantes por privacidad, dado que el repositorio es de acceso público. Asimismo, el archivo `.env` real, los registros crudos (`results/raw/`) y las bitácoras locales (`*.log`) se excluyen del control de versiones.

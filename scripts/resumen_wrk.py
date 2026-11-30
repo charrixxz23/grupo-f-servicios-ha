@@ -18,15 +18,23 @@ def read_metric(pattern, text, default="N/D", flags=0):
 def parse(path):
     name = os.path.basename(path)
     stem = os.path.splitext(name)[0]
-    match = re.fullmatch(r"wrk_(E\d+[A-Za-z]?(?:_[^_]+)*?)(?:_n([123]))?(?:_rep(\d+))?", stem)
-    if match:
-        experiment, n, rep = match.groups()
-    else:
-        experiment, n, rep = stem.removeprefix("wrk_"), "N/D", "N/D"
+    label = stem.removeprefix("wrk_")
+    rep_match = re.search(r"_rep(\d+)$", label)
+    rep = rep_match.group(1) if rep_match else "1"
+    if rep_match:
+        label = label[:rep_match.start()]
+    n_match = re.search(r"_n([123])$", label)
+    n = n_match.group(1) if n_match else "N/D"
+    if n_match:
+        label = label[:n_match.start()]
+    experiment = label
+    known_three_api = {"E1", "E2", "E3", "E5a", "E5b", "E6a", "E6b_c50", "E6b_c100", "E7_ref_ini", "E8a", "E8b"}
+    if n == "N/D" and experiment in known_three_api:
+        n = "3"
     with open(path, encoding="utf-8", errors="replace") as source:
         text = source.read()
-    # El nombre de archivo puede declarar n tras el experimento; en los
-    # ensayos sin sufijo se deja N/D en vez de inferir réplicas no registradas.
+    # El número de réplicas solo se completa para ensayos cuyo n=3 está
+    # explícito en el anexo; otros nombres sin n conservan N/D.
     latency = re.search(r"^\s*Latency\s+([0-9.]+)(us|ms|s)\b", text, re.MULTILINE | re.IGNORECASE)
     mean_ms = "N/D"
     if latency:
