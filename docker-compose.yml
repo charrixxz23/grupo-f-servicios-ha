@@ -8,6 +8,9 @@ services:
       MYSQL_USER: ha_app
       MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:?Copy .env.example to .env and set secrets}
       MYSQL_DATABASE: ha_lab
+      API_WORKERS: ${API_WORKERS:-1}
+      UV_THREADPOOL_SIZE: ${UV_THREADPOOL_SIZE:-4}
+      REDIS_WRITE_TIMEOUT_MS: ${REDIS_WRITE_TIMEOUT_MS:-200}
       REDIS_SENTINELS: sentinel1:26379,sentinel2:26379,sentinel3:26379
       REDIS_MASTER_NAME: ha-cache
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
@@ -151,7 +154,7 @@ services:
 
   mysql1:
     image: mysql:8.4
-    command: ["--server-id=101", "--report-host=mysql1", "--log-bin=mysql-bin", "--binlog-format=ROW", "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--log-replica-updates=ON", "--binlog-checksum=NONE", "--plugin-load-add=group_replication.so", "--loose-group-replication-start-on-boot=OFF", "--loose-group-replication-local-address=mysql1:3306", "--loose-group-replication-group-seeds=mysql1:3306,mysql2:3306,mysql3:3306", "--loose-group-replication-group-name=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "--loose-group-replication-single-primary-mode=ON", "--loose-group-replication-enforce-update-everywhere-checks=OFF", "--loose-group-replication-communication-stack=MYSQL"]
+    command: ["--server-id=101", "--report-host=mysql1", "--max-connections=60", "--innodb-buffer-pool-size=512M", "--log-bin=mysql-bin", "--binlog-format=ROW", "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--log-replica-updates=ON", "--binlog-checksum=NONE", "--plugin-load-add=group_replication.so", "--loose-group-replication-start-on-boot=OFF", "--loose-group-replication-local-address=mysql1:3306", "--loose-group-replication-group-seeds=mysql1:3306,mysql2:3306,mysql3:3306", "--loose-group-replication-group-name=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "--loose-group-replication-single-primary-mode=ON", "--loose-group-replication-enforce-update-everywhere-checks=OFF", "--loose-group-replication-communication-stack=MYSQL"]
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
       MYSQL_ROOT_HOST: "%"
@@ -171,7 +174,7 @@ services:
       start_period: 90s
   mysql2:
     image: mysql:8.4
-    command: ["--server-id=102", "--report-host=mysql2", "--log-bin=mysql-bin", "--binlog-format=ROW", "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--log-replica-updates=ON", "--binlog-checksum=NONE", "--plugin-load-add=group_replication.so", "--loose-group-replication-start-on-boot=OFF", "--loose-group-replication-local-address=mysql2:3306", "--loose-group-replication-group-seeds=mysql1:3306,mysql2:3306,mysql3:3306", "--loose-group-replication-group-name=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "--loose-group-replication-single-primary-mode=ON", "--loose-group-replication-enforce-update-everywhere-checks=OFF", "--loose-group-replication-communication-stack=MYSQL"]
+    command: ["--server-id=102", "--report-host=mysql2", "--max-connections=60", "--innodb-buffer-pool-size=512M", "--log-bin=mysql-bin", "--binlog-format=ROW", "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--log-replica-updates=ON", "--binlog-checksum=NONE", "--plugin-load-add=group_replication.so", "--loose-group-replication-start-on-boot=OFF", "--loose-group-replication-local-address=mysql2:3306", "--loose-group-replication-group-seeds=mysql1:3306,mysql2:3306,mysql3:3306", "--loose-group-replication-group-name=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "--loose-group-replication-single-primary-mode=ON", "--loose-group-replication-enforce-update-everywhere-checks=OFF", "--loose-group-replication-communication-stack=MYSQL"]
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
       MYSQL_ROOT_HOST: "%"
@@ -191,7 +194,7 @@ services:
       start_period: 90s
   mysql3:
     image: mysql:8.4
-    command: ["--server-id=103", "--report-host=mysql3", "--log-bin=mysql-bin", "--binlog-format=ROW", "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--log-replica-updates=ON", "--binlog-checksum=NONE", "--plugin-load-add=group_replication.so", "--loose-group-replication-start-on-boot=OFF", "--loose-group-replication-local-address=mysql3:3306", "--loose-group-replication-group-seeds=mysql1:3306,mysql2:3306,mysql3:3306", "--loose-group-replication-group-name=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "--loose-group-replication-single-primary-mode=ON", "--loose-group-replication-enforce-update-everywhere-checks=OFF", "--loose-group-replication-communication-stack=MYSQL"]
+    command: ["--server-id=103", "--report-host=mysql3", "--max-connections=60", "--innodb-buffer-pool-size=512M", "--log-bin=mysql-bin", "--binlog-format=ROW", "--gtid-mode=ON", "--enforce-gtid-consistency=ON", "--log-replica-updates=ON", "--binlog-checksum=NONE", "--plugin-load-add=group_replication.so", "--loose-group-replication-start-on-boot=OFF", "--loose-group-replication-local-address=mysql3:3306", "--loose-group-replication-group-seeds=mysql1:3306,mysql2:3306,mysql3:3306", "--loose-group-replication-group-name=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "--loose-group-replication-single-primary-mode=ON", "--loose-group-replication-enforce-update-everywhere-checks=OFF", "--loose-group-replication-communication-stack=MYSQL"]
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
       MYSQL_ROOT_HOST: "%"

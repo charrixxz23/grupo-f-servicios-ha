@@ -1,9 +1,25 @@
 import http from 'node:http';
+import cluster from 'node:cluster';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import mysql from 'mysql2/promise';
 import Redis from 'ioredis';
 
+const workerCount = Math.min(8, Math.max(1, Number.parseInt(process.env.API_WORKERS || '1', 10) || 1));
+if (cluster.isPrimary && workerCount > 1) {
+  let stopping = false;
+  for (let index = 0; index < workerCount; index++) cluster.fork();
+  cluster.on('exit', () => { if (!stopping) cluster.fork(); });
+  process.on('SIGTERM', () => {
+    stopping = true;
+    for (const worker of Object.values(cluster.workers)) worker?.disconnect();
+    setTimeout(() => { for (const worker of Object.values(cluster.workers)) worker?.kill('SIGKILL'); process.exit(0); }, 5000).unref();
+  });
+} else {
+await startServer();
+}
+
+async function startServer() {
 const port = Number(process.env.PORT || 3000);
 const sentinels = (process.env.REDIS_SENTINELS || '').split(',').filter(Boolean).map(v => { const [host, p] = v.split(':'); return { host, port: Number(p) }; });
 const redis = new Redis({ sentinels, name: process.env.REDIS_MASTER_NAME || 'ha-cache', password: process.env.REDIS_PASSWORD, sentinelPassword: process.env.REDIS_PASSWORD, sentinelRetryStrategy: n => Math.min(n * 250, 3000), retryStrategy: n => Math.min(n * 100, 2000), maxRetriesPerRequest: 2, enableReadyCheck: true });
@@ -100,3 +116,4 @@ const server = http.createServer(async (req, res) => {
 });
 server.listen(port, '0.0.0.0');
 process.on('SIGTERM', () => { server.close(() => { if (pool) void pool.end(); redis.disconnect(); process.exit(0); }); setTimeout(() => process.exit(1), 5000).unref(); });
+}
