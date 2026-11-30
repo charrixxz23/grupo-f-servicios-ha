@@ -44,11 +44,11 @@ El primer arranque crea un archivo `.env` local con credenciales aleatorias gene
 | `scripts/verify_ha.sh` | Verifica salud HTTP, assets, quórum Sentinel, 3 nodos MySQL y escritura/lectura real. |
 | `scripts/scale.sh 1\|2\|3` | Escala la API horizontalmente sin detener MySQL ni Redis y comprueba balanceo. |
 | `scripts/load.sh [n] [reps] [dur] [conc]` | Ejecuta pruebas de carga repetidas y calcula promedios con `scripts/summarize.py`. |
-| `scripts/falla.sh app\|redis\|mysql` | Inyecta fallos controlados bajo sondeo continuo y mide MTTR, errores e integridad. |
+| `scripts/falla.sh app\|redis\|mysql\|todo` | Inyecta fallos controlados bajo sondeo continuo y mide MTTR, errores e integridad. |
 | `scripts/sondeo.sh [seg] [intervalo]` | Sondea disponibilidad HTTP continua y registra latencia y errores en CSV. |
 | `scripts/process_audit.sh [servicio]` | Audita procesos e hilos reales (Módulo I: `/proc/1/task`, `ps -L`, `top -H`). |
 | `scripts/kernel_audit.sh [servicio]` | Audita cgroups v2 y `oom_score_adj` (Módulo II: `cpu.max`, `memory.max`, `pids.max`). |
-| `scripts/memory_pressure.sh high\|oom` | Ejecuta las pruebas aisladas de presión de memoria y OOM Killer en contenedor desechable. |
+| `scripts/memory_pressure.sh high\|oom\|redis-high\|redis-oom` | Ejecuta las pruebas aisladas de presión de memoria (`memory.high`) y OOM Killer en contenedor desechable. |
 
 *(Los módulos auxiliares `scripts/common.sh` y `scripts/summarize.py` son dependencias internas utilizadas por los scripts anteriores).*
 

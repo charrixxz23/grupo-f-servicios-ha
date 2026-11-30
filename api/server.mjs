@@ -1,14 +1,32 @@
 import http from 'node:http';
+import cluster from 'node:cluster';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import mysql from 'mysql2/promise';
 import Redis from 'ioredis';
 
+const workerCount = Math.min(8, Math.max(1, Number.parseInt(process.env.API_WORKERS || '1', 10) || 1));
+if (cluster.isPrimary && workerCount > 1) {
+  let stopping = false;
+  for (let index = 0; index < workerCount; index++) cluster.fork();
+  cluster.on('exit', () => { if (!stopping) cluster.fork(); });
+  process.on('SIGTERM', () => {
+    stopping = true;
+    for (const worker of Object.values(cluster.workers)) worker?.disconnect();
+    setTimeout(() => { for (const worker of Object.values(cluster.workers)) worker?.kill('SIGKILL'); process.exit(0); }, 5000).unref();
+  });
+} else {
+await startServer();
+}
+
+async function startServer() {
 const port = Number(process.env.PORT || 3000);
 const sentinels = (process.env.REDIS_SENTINELS || '').split(',').filter(Boolean).map(v => { const [host, p] = v.split(':'); return { host, port: Number(p) }; });
 const redis = new Redis({ sentinels, name: process.env.REDIS_MASTER_NAME || 'ha-cache', password: process.env.REDIS_PASSWORD, sentinelPassword: process.env.REDIS_PASSWORD, sentinelRetryStrategy: n => Math.min(n * 250, 3000), retryStrategy: n => Math.min(n * 100, 2000), maxRetriesPerRequest: 2, enableReadyCheck: true });
 const mysqlNodes = (process.env.MYSQL_NODES || 'mysql1:3306,mysql2:3306,mysql3:3306').split(',').map(value => { const [host, p] = value.split(':'); return { host, port: Number(p || 3306) }; });
 const mysqlOptions = { user: process.env.MYSQL_USER || 'ha_app', password: process.env.MYSQL_PASSWORD, database: process.env.MYSQL_DATABASE || 'ha_lab', connectTimeout: 2000, enableKeepAlive: true, keepAliveInitialDelay: 0 };
+const mysqlPoolLimit = Number(process.env.MYSQL_POOL_LIMIT || 12);
+const mysqlWriterTtlMs = Number(process.env.MYSQL_WRITER_TTL_MS || 2000);
 let pool = null, writerHost = null, writerExpiresAt = 0, discoveringWriter = null;
 async function getWriterPool(force = false) {
   if (!force && pool && Date.now() < writerExpiresAt) return pool;
@@ -21,10 +39,10 @@ async function getWriterPool(force = false) {
         const [rows] = await connection.query('SELECT @@global.read_only AS read_only, @@global.report_host AS hostname');
         if (Number(rows[0].read_only) === 0) {
           if (!pool || writerHost !== node.host) {
-            const oldPool = pool; pool = mysql.createPool({ ...mysqlOptions, host: node.host, port: node.port, waitForConnections: true, connectionLimit: 12, queueLimit: 50 }); writerHost = node.host;
+            const oldPool = pool; pool = mysql.createPool({ ...mysqlOptions, host: node.host, port: node.port, waitForConnections: true, connectionLimit: mysqlPoolLimit, queueLimit: 50 }); writerHost = node.host;
             if (oldPool) void oldPool.end().catch(() => {});
           }
-          writerExpiresAt = Date.now() + 2000;
+          writerExpiresAt = Date.now() + mysqlWriterTtlMs;
           return pool;
         }
       } catch {}
@@ -48,6 +66,13 @@ async function dbRun(method, sql, params = []) {
   throw lastError;
 }
 let dbReady = false;
+async function cacheWriteBestEffort(key, value) {
+  const timeoutMs = Math.max(50, Number(process.env.REDIS_WRITE_TIMEOUT_MS || 200));
+  await Promise.race([
+    redis.set(key, value).then(() => true, () => false),
+    new Promise(resolve => setTimeout(() => resolve(false), timeoutMs)),
+  ]);
+}
 async function initDb() {
   for (let attempt = 1; attempt <= 90; attempt++) {
     try {
@@ -78,7 +103,7 @@ const server = http.createServer(async (req, res) => {
     if (!id || id.length > 100 || value.length > 10000) return json(res, 400, { error: 'invalid id or value' });
     try {
       await dbRun('execute', 'INSERT INTO records(id,value) VALUES(?,?) ON DUPLICATE KEY UPDATE value=VALUES(value)', [id, value]);
-      try { await redis.set(`record:${id}`, value); } catch {}
+      await cacheWriteBestEffort(`record:${id}`, value);
       return json(res, 201, { id, value, replica: os.hostname(), persisted: true });
     } catch (err) { return json(res, 503, { error: 'database temporarily unavailable', code: err.code || 'DB_ERROR', replica: os.hostname() }); }
   }
@@ -93,3 +118,4 @@ const server = http.createServer(async (req, res) => {
 });
 server.listen(port, '0.0.0.0');
 process.on('SIGTERM', () => { server.close(() => { if (pool) void pool.end(); redis.disconnect(); process.exit(0); }); setTimeout(() => process.exit(1), 5000).unref(); });
+}
