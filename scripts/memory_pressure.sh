@@ -77,25 +77,7 @@ if [[ "$mode" == redis-high || "$mode" == redis-oom ]]; then
   benchmark_p99() {
     local label="$1" rep="$2" raw="${raw_prefix}_${label}_${rep}.csv"
     if ! docker exec "$id" sh -ec 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-benchmark --csv -n 1000 -t ping' >"$raw" 2>&1; then echo NA; return 0; fi
-    python3 - "$raw" <<'PYCSV'
-import csv, sys
-with open(sys.argv[1], newline='', encoding='utf-8', errors='replace') as source:
-    rows=list(csv.reader(source))
-index=6
-for row in rows:
-    if row and any(cell.strip('"').lower() == 'p99_latency_ms' for cell in row):
-        index=next(i for i,cell in enumerate(row) if cell.strip('"').lower() == 'p99_latency_ms')
-        position=rows.index(row)+1
-        break
-else:
-    position=0
-for row in rows[position:]:
-    if row and len(row)>index:
-        print(row[index].strip('"'))
-        break
-else:
-    print('NA')
-PYCSV
+    parse_p99_redis_csv "$raw"
   }
   sample() {
     local phase="$1" rep="$2" p99="${3:-NA}" current events pressure info event_high event_max event_oom event_oom_kill some10 some60 full10 full60 used evicted errors=0

@@ -1,0 +1,3 @@
+# SINTÉTICO: fixture para probar el parser, no es una medición del proyecto.
+"test","rps","avg_latency_ms","min_latency_ms","p50_latency_ms","p95_latency_ms","p99_latency_ms","max_latency_ms"
+"SET","85470.09","0.560","0.152","0.543","0.823","1.231","2.831"

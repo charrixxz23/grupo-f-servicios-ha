@@ -23,3 +23,31 @@ ensure_env() {
     chmod 600 .env; log 'Creado .env con secretos aleatorios; no se imprime ningún secreto.'
   fi
 }
+parse_p99_wrk() {
+  local input="$1"
+  awk '
+    /^[[:space:]]*99%[[:space:]]/ {
+      for (i=1; i<=NF; i++) if ($i ~ /^[0-9]+([.][0-9]+)?(us|ms|s)$/) {
+        token=$i; if (token ~ /us$/) unit="us"; else if (token ~ /ms$/) unit="ms"; else unit="s"; number=substr(token, 1, length(token)-length(unit));
+        if (unit=="us") number/=1000; else if (unit=="s") number*=1000;
+        printf "%.6f\n", number; exit
+      }
+    }
+  ' "$input" | sed 's/\(\.[0-9]*[1-9]\)0*$/\1/; s/\.0*$//'
+}
+parse_p99_hey() {
+  local input="$1"
+  awk '/^[[:space:]]*99%[[:space:]]+in[[:space:]]+[0-9]+([.][0-9]+)?[[:space:]]+secs/ { printf "%.6f\n", $3 * 1000; exit }' "$input" | sed 's/\(\.[0-9]*[1-9]\)0*$/\1/; s/\.0*$//'
+}
+parse_p99_redis_csv() {
+  local input="$1"
+  awk -F, '
+    function clean(value) { gsub(/^"|"$/, "", value); gsub(/^[[:space:]]+|[[:space:]]+$/, "", value); return value }
+    NR==1 {
+      for (i=1; i<=NF; i++) if (tolower(clean($i))=="p99_latency_ms") colnum=i
+      if (!colnum) colnum=7
+      if (tolower(clean($(colnum)))=="p99_latency_ms") next
+    }
+    colnum && NF>=colnum { value=clean($(colnum)); if (value ~ /^[0-9]+([.][0-9]+)?$/) { print value; exit } }
+  ' "$input"
+}
