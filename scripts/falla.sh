@@ -8,32 +8,35 @@ if [[ "${2:-}" == --modo ]]; then mode="${3:-}"; fi
 [[ "$scenario" != redis || "$mode" =~ ^(stop|kill|pause)$ ]] || die 'Redis admite --modo stop, kill o pause.'
 if [[ "$scenario" == todo ]]; then
   [[ -f .env ]] || die 'Falta .env; ejecute stack_up.sh.'
-  stamp="$(date +%Y%m%dT%H%M%S)"; mkdir -p results; summary="results/falla_todo_${stamp}.csv"
-  monitor="results/sondeo_todo_${stamp}.log"
-  bash scripts/sondeo.sh 360 0.2 /health/ready >"$monitor" 2>&1 & probe=$!
-  results=(); codes=()
+  stamp="$(date +%Y%m%dT%H%M%S)"; mkdir -p results; summary="results/failover_todo_${stamp}.csv"
+  echo 'escenario,sonda,total,ok,errores_5xx,errores_000,t_primer_fallo_ms,t_recuperacion_ms,MTTR_s,integridad_mysql,archivo_csv' >"$summary"
   for test in app redis mysql; do
-    log "Inyección secuencial: $test (sondeo común activo)."
+    ready_log="results/sondeo_${test}_ready_${stamp}.log"; user_log="results/sondeo_${test}_usuario_${stamp}.log"
+    bash scripts/sondeo.sh 150 0.2 /health/ready --ok-codes 200 --scenario "${test}_ready" >"$ready_log" 2>&1 & ready_pid=$!
+    bash scripts/sondeo.sh 150 0.2 /api/records/sondeo-ha --ok-codes 200,404 --scenario "${test}_usuario" >"$user_log" 2>&1 & user_pid=$!
+    log "Inyección secuencial: $test bajo sondeos readiness y ruta de usuario en paralelo (150 s)."
     if [[ "$test" == redis ]]; then
       if bash scripts/falla.sh redis --modo pause; then rc=0; else rc=$?; fi
     else
       if bash scripts/falla.sh "$test"; then rc=0; else rc=$?; fi
     fi
-    results+=("$test"); codes+=("$rc")
     (( rc == 0 )) || log "El escenario $test terminó con código $rc; se conserva el estado observado."
-    sleep 5
+    wait "$ready_pid" || true; wait "$user_pid" || true
+    child_csv="$(ls -1t "results"/failover_*_${test}.csv 2>/dev/null | head -n1 || true)"; child_log="${child_csv%.csv}.log"
+    integrity="$(sed -n 's/.*integrity_match=\(true\|false\).*/\1/p' "$child_log" 2>/dev/null | tail -n1)"; [[ -n "$integrity" ]] || integrity=NA
+    for pair in "ready:$ready_log" "usuario:$user_log"; do
+      probe="${pair%%:*}"; probe_log="${pair#*:}"
+      summary_line="$(grep '^SONDEO_SUMMARY,' "$probe_log" | tail -n1 || true)"
+      if [[ -z "$summary_line" ]]; then printf '%s,%s,NA,NA,NA,NA,NA,NA,NA,%s,NA\n' "$test" "$probe" "$integrity" >>"$summary"
+      else
+        IFS=, read -r tag probe_name route total ok f5 f0 first recovered mttr <<<"$summary_line"
+        mttr_s=NA; [[ "$mttr" == NA ]] || mttr_s="$(awk -v ms="$mttr" 'BEGIN{printf "%.3f", ms/1000}')"
+        probe_csv="$(sed -n 's/.* CSV=//p' "$probe_log" | tail -n1)"
+        printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' "$test" "$probe" "$total" "$ok" "$f5" "$f0" "$first" "$recovered" "$mttr_s" "$integrity" "${probe_csv:-NA}" >>"$summary"
+      fi
+    done
   done
-  wait "$probe" || true
-  probe_csv="$(sed -n 's/.* CSV=//p' "$monitor" | tail -n1)"
-  echo 'escenario,estado,http_5xx,http_000,mttr_ms,integridad_mysql,sondeo_csv' >"$summary"
-  for i in "${!results[@]}"; do
-    test="${results[$i]}"; rc="${codes[$i]}"; csv="$(ls -1t "results"/failover_*_${test}.csv 2>/dev/null | head -n1 || true)"; logfile="${csv%.csv}.log"
-    if [[ -n "$probe_csv" && -f "$probe_csv" ]]; then read -r f5 f0 < <(awk -F, 'NR>1{if($2~/^5[0-9][0-9]$/)a++; if($2=="000")b++} END{print a+0,b+0}' "$probe_csv"); else f5=NA; f0=NA; fi
-    mttr="$(sed -n 's/.*estimated_mttr_ms=\([0-9]*\).*/\1/p' "$logfile" 2>/dev/null | tail -n1)"; [[ -n "$mttr" ]] || mttr=NA
-    integrity="$(sed -n 's/.*integrity_match=\(true\|false\).*/\1/p' "$logfile" 2>/dev/null | tail -n1)"; [[ -n "$integrity" ]] || integrity=NA
-    printf '%s,%s,%s,%s,%s,%s,%s\n' "$test" "$([[ "$rc" == 0 ]] && echo completado || echo fallo)" "$f5" "$f0" "$mttr" "$integrity" "${probe_csv:-NA}" >>"$summary"
-  done
-  echo "Sondeo continuo >=360 s completado. Resumen agregado: $summary; salida sondeo: $monitor"
+  echo "Resumen con dos sondeos simultáneos por escenario: $summary (cada sonda dura 150 s)."
   exit 0
 fi
 [[ -f .env ]] || die 'Falta .env; ejecute stack_up.sh.'
