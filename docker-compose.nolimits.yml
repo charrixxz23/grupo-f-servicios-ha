@@ -1,15 +1,79 @@
 services:
-  api: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
-  lb: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
-  assets: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
-  redis-primary: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
-  redis-replica1: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
-  redis-replica2: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
-  sentinel1: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
-  sentinel2: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
-  sentinel3: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
-  mysql1: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
-  mysql2: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
-  mysql3: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
-  db-setup: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
-  loadgen: {cpus: null, mem_limit: null, mem_reservation: null, pids_limit: null, oom_score_adj: null}
+  api:
+    cpus: !reset null
+    mem_limit: !reset null
+    mem_reservation: !reset null
+    pids_limit: !reset null
+  lb:
+    cpus: !reset null
+    mem_limit: !reset null
+    mem_reservation: !reset null
+    pids_limit: !reset null
+  assets:
+    cpus: !reset null
+    mem_limit: !reset null
+    mem_reservation: !reset null
+    pids_limit: !reset null
+  redis-primary:
+    cpus: !reset null
+    mem_limit: !reset null
+    mem_reservation: !reset null
+    pids_limit: !reset null
+  redis-replica1:
+    cpus: !reset null
+    mem_limit: !reset null
+    mem_reservation: !reset null
+    pids_limit: !reset null
+  redis-replica2:
+    cpus: !reset null
+    mem_limit: !reset null
+    mem_reservation: !reset null
+    pids_limit: !reset null
+  sentinel1:
+    cpus: !reset null
+    mem_limit: !reset null
+    mem_reservation: !reset null
+    pids_limit: !reset null
+  sentinel2:
+    cpus: !reset null
+    mem_limit: !reset null
+    mem_reservation: !reset null
+    pids_limit: !reset null
+  sentinel3:
+    cpus: !reset null
+    mem_limit: !reset null
+    mem_reservation: !reset null
+    pids_limit: !reset null
+  mysql1:
+    cpus: !reset null
+    mem_limit: !reset null
+    mem_reservation: !reset null
+    pids_limit: !reset null
+  mysql2:
+    cpus: !reset null
+    mem_limit: !reset null
+    mem_reservation: !reset null
+    pids_limit: !reset null
+  mysql3:
+    cpus: !reset null
+    mem_limit: !reset null
+    mem_reservation: !reset null
+    pids_limit: !reset null
+  db-setup:
+    cpus: !reset null
+    mem_limit: !reset null
+    pids_limit: !reset null
+  loadgen:
+    cpus: !reset null
+    mem_limit: !reset null
+    pids_limit: !reset null
+  pressure-test:
+    cpus: !reset null
+    mem_limit: !reset null
+    mem_reservation: !reset null
+    pids_limit: !reset null
+  redis-pressure:
+    cpus: !reset null
+    mem_limit: !reset null
+    memswap_limit: !reset null
+    pids_limit: !reset null
