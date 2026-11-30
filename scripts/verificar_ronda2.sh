@@ -73,10 +73,26 @@ else
   fail 'healthcheck MySQL TCP, omitido: Docker no disponible'
 fi
 
-if [[ ! -f .env ]]; then
-  fail 'memory_pressure --check requiere .env; ejecute primero scripts/stack_up.sh'
-elif (( docker_ready )); then
+prepare_env() {
+  [[ -f .env ]] && return 0
+  if ! command -v openssl >/dev/null 2>&1; then
+    echo 'ERROR: no existe .env y falta openssl para generarlo sin iniciar el stack.' >&2
+    return 1
+  fi
+  umask 077
+  cp .env.example .env || return 1
+  for key in MYSQL_ROOT_PASSWORD MYSQL_APP_PASSWORD REDIS_PASSWORD; do
+    value="$(openssl rand -hex 24)" || return 1
+    sed -i "s/^${key}=.*/${key}=${value}/" .env || return 1
+  done
+  chmod 600 .env
+  return 0
+}
+
+if (( docker_ready )) && prepare_env; then
   check 'memory_pressure.sh --check (sin carga; Redis descartable temporal)' bash scripts/memory_pressure.sh --check
+elif (( docker_ready )); then
+  fail 'memory_pressure.sh --check; no se pudo preparar .env con secretos locales'
 else
   fail 'memory_pressure.sh --check, omitido: Docker no disponible'
 fi
