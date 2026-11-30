@@ -10,14 +10,14 @@ check() {
   if "$@"; then pass "$label"; else fail "$label"; fi
 }
 
-mapfile -t shell_files < <(rg --files -g '*.sh')
+mapfile -d '' -t shell_files < <(find . -type f -name '*.sh' -not -path './.git/*' -print0)
 if ((${#shell_files[@]})) && bash -n "${shell_files[@]}"; then
   pass "bash -n: ${#shell_files[@]} scripts .sh"
 else
   fail 'bash -n de todos los scripts .sh'
 fi
 
-mapfile -t python_files < <(rg --files -g '*.py')
+mapfile -d '' -t python_files < <(find . -type f -name '*.py' -not -path './.git/*' -print0)
 if ((${#python_files[@]})) && PYTHONPYCACHEPREFIX="${TMPDIR:-/tmp}/ronda2-pycache" python3 -m py_compile "${python_files[@]}"; then
   pass "py_compile: ${#python_files[@]} scripts .py"
 else
@@ -37,7 +37,7 @@ node_check() {
 check 'node --check api/server.mjs (Node local o Node 22 en contenedor)' node_check
 check 'fixtures de parser p99' bash scripts/test_parsers.sh
 if command -v shellcheck >/dev/null 2>&1; then
-  mapfile -t shell_files_for_lint < <(rg --files -g '*.sh')
+  mapfile -d '' -t shell_files_for_lint < <(find . -type f -name '*.sh' -not -path './.git/*' -print0)
   check 'shellcheck de todos los scripts .sh' shellcheck "${shell_files_for_lint[@]}"
 else
   printf 'INFO | shellcheck no está instalado; bash -n cubre sintaxis, no análisis estático adicional.\n'
