@@ -26,6 +26,10 @@ PSI y `memory.events` se deben leer en el mismo cgroup al que se aplica la presi
 
 El overlayfs aloja capas de imagen y sistema efímero del contenedor; los named volumes guardan `/var/lib/mysql` y `/data` de Redis y sobreviven a `compose down`. Page Cache acelera archivos de assets; una lectura posterior puede no producir acceso físico. `df -hT`, `df -i`, `free -h`, `/proc/meminfo`, `iostat -dx` y `pidstat -d` describen filesystem, memoria y E/S. En Docker Desktop, el I/O visto por WSL puede incluir VHDX y el mount de OneDrive/NTFS; anote ese límite al interpretar `%util` y `await`.
 
+### Planificador de E/S elegido y ubicación de cada volumen
+
+`scripts/io_audit.sh` registra `lsblk`, montajes ext4/9p/overlay, espacio e inodos, memoria, planificadores de bloque disponibles, rutas Docker de los volúmenes y `Cached` antes/después de solicitudes a assets. Las cifras de este equipo están **PENDIENTES DE MEDIR** hasta ejecutar el script y conservar el log. Para experimentos de disco se recomienda ubicar el checkout en el filesystem Linux nativo de WSL (por ejemplo `~/...`), no bajo `/mnt/c` ni OneDrive; el VHDX puede agregar otra capa de caché/latencia. MySQL y Redis conservan volúmenes nombrados separados por miembro para evitar mezclar su persistencia; en producción, asigne almacenamiento con aislamiento y política de respaldo según cada servicio. El valor entre corchetes en `queue/scheduler` identifica el planificador activo observado; no se fija uno sin medir el kernel y el dispositivo del entorno.
+
 ## PS1 para capturas
 
 ```bash
