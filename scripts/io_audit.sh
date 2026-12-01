@@ -12,10 +12,22 @@ if [[ "${1:-}" == --escritura ]]; then
   services=(mysql1 mysql2 mysql3 redis-primary redis-replica1)
   declare -A ids before
   delta() { if [[ "$1" =~ ^[0-9]+$ && "$2" =~ ^[0-9]+$ ]]; then echo $(( $1 - $2 )); else echo NA; fi; }
+  # /proc/1/io exige el mismo UID o CAP_SYS_PTRACE; Docker quita esa capacidad, así que root en `docker exec`
+  # puede recibir "Permission denied" sobre mysqld/redis. Se intenta: (1) exec normal, (2) exec con el UID del PID 1,
+  # (3) lectura desde el PID real del host con un contenedor privilegiado desechable.
+  read_proc_io() {
+    local cid="$1" out uid hostpid
+    if out="$(docker exec "$cid" sh -ec 'cat /proc/1/io' 2>/dev/null)"; then printf '%s\n' "$out"; return 0; fi
+    uid="$(docker exec "$cid" sh -ec 'awk "/^Uid:/{print \$2}" /proc/1/status' 2>/dev/null || true)"
+    if [[ "$uid" =~ ^[0-9]+$ ]] && out="$(docker exec -u "$uid" "$cid" sh -ec 'cat /proc/1/io' 2>/dev/null)"; then printf '%s\n' "$out"; return 0; fi
+    hostpid="$(docker inspect -f '{{.State.Pid}}' "$cid" 2>/dev/null || true)"
+    [[ "$hostpid" =~ ^[0-9]+$ && "$hostpid" -gt 0 ]] || return 1
+    docker run --rm --privileged --pid=host --entrypoint sh "${NSENTER_IMAGE:-alpine:3}" -ec "cat /proc/$hostpid/io"
+  }
   snapshot() {
     local service="$1" id proc stat proc_read proc_write io_read io_write
     id="${ids[$service]}"
-    proc="$(docker exec "$id" sh -ec 'cat /proc/1/io')" || { echo "ERROR: no se pudo leer /proc/1/io en $service." >&2; return 2; }
+    proc="$(read_proc_io "$id")" || { echo "ERROR: no se pudo leer /proc/1/io en $service." >&2; return 2; }
     # io.stat es opcional: el controlador io puede no estar habilitado en el cgroup del contenedor (Docker Desktop).
     stat="$(docker exec "$id" sh -ec 'cat /sys/fs/cgroup/io.stat' 2>/dev/null || true)"
     proc_read="$(awk '$1=="read_bytes:"{print $2}' <<<"$proc")"

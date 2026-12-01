@@ -1,0 +1,10 @@
+before={"replica":"34b183fa163d","pid":1,"mysql":true,"mysqlNode":{"hostname":"mysql1","read_only":0},"redis":true,"redisRole":"master"}
+{"stored":true,"replicasAcknowledged":2,"replica":"34b183fa163d"}
+sentinel_master_before=172.28.0.4 mode=pause failing_redis=redis-primary
+95209611939f63ab5cd1c96c11a445d5ae9b8c24ab23e948123dd754a1d3abe4
+sentinel_promoted=1 new_master_ip=172.28.0.6 role=master
+cache_after_promotion=survives-redis-primary-failure cache_value_preserved=true cache_verified_on=redis-replica1
+95209611939f63ab5cd1c96c11a445d5ae9b8c24ab23e948123dd754a1d3abe4
+recovered_at_ms=1796091626383 estimated_mttr_ms=8858
+samples=34 success=34 errors=0
+restoration_requested=true
