@@ -1,17 +1,32 @@
 # Failover y recuperación
 
+## Resultados observados
+
+| Escenario | MTTR estimado | Sondeos | Resultado |
+|---|---:|---:|---|
+| API, caída de una réplica | 3299 ms | 16/16, 0 errores | Las réplicas restantes atendieron el sondeo. |
+| Redis, pausa del primario | 8858 ms | 34/34, 0 errores | Sentinel cambió el master de .4 a .6; el valor de caché se preservó. |
+| MySQL corrida 1: mysql1 se detiene y mysql3 asume | 6320 ms | 16/17, 1 HTTP 000 | Timeout de cliente de aproximadamente 4 s durante la elección. |
+| MySQL corrida 2: mysql3 se detiene y mysql1 asume | 5281 ms | 25/25, 0 errores | Primario mysql1; integridad validada. |
+
+Los valores corresponden a resultados de ronda 3, no a revalidaciones históricas anteriores guardadas en otros artefactos.
+
 ## API
 
-Escala a 3 API, inicia `sondeo.sh` y ejecuta `falla.sh app`. Docker detiene una instancia; Nginx pasivo la retira al observar fallas y continúa con las restantes. `GET /health/ready` valida MySQL y Redis y puede devolver 503 mientras una dependencia está caída. Por eso `falla.sh todo` mide en paralelo `/health/ready` y `GET /api/records/sondeo-ha`; el endpoint de usuario 404 cuenta como disponibilidad porque la ruta respondió, mientras 5xx y `000` cuentan como error. Sondeos aceptan listas `--ok-codes 200,404`, registran la primera falla y el primer bloque de tres éxitos consecutivos y calculan MTTR desde esos tiempos. Revise las filas por escenario y sonda en `results/failover_todo_*.csv` y los CSV crudos por sonda.
+Con tres réplicas, Nginx pasivo deja de enviar tráfico a la instancia que falla y sigue usando las restantes. `/health/ready` incluye dependencias y puede responder 503 mientras una está caída. Las corridas actuales de `falla.sh app` registraron 16 sondeos exitosos y cero errores. No confundir esto con el resultado de otra campaña o duración.
 
 ## Redis
 
-Tres Sentinels con quórum 2 usan `down-after-milliseconds=2000` como valor que se debe medir; reducirlo podría acelerar detección y también elevar falsos positivos ante pausas de CPU/red. No se afirma mejora sin ensayo. IORedis redescubre el master usando el nombre lógico. El endpoint de caché espera los acuses de dos réplicas (`WAIT 2 1500`). `POST /api/records` conserva contrato HTTP y trata Redis como best-effort con timeout configurable (`REDIS_WRITE_TIMEOUT_MS`, por defecto 200 ms); SQL sigue siendo requisito para devolver 201. `falla.sh redis --modo pause|stop|kill` compara congelación sin RST con detención o señal fatal; `pause` no equivale a crash. El modo `todo` ejecuta app, Redis y MySQL secuencialmente; cada escenario mantiene ambas sondas en paralelo durante 150 s y agrega totales, 5xx, `000`, recuperación, MTTR y estado de integridad en un CSV único. Las métricas quedan **PENDIENTES DE VERIFICAR POR EL USUARIO**.
+Tres Sentinels usan quórum 2. IORedis redescubre el master mediante el nombre lógico; la aplicación usa Redis como best-effort y requiere SQL para confirmar una escritura HTTP 201. El ensayo de pausa del primario registró MTTR estimado 8858 ms, 34 éxitos, cero errores, promoción .4→.6 y preservación del valor comprobada en una réplica. Pause no equivale a crash ni a pérdida simultánea de nodos. El ensayo con Redis descartable de memoria es independiente del failover del Redis del stack.
 
-## MySQL
+## MySQL e integridad
 
-Group Replication con 3 miembros; el grupo conserva mayoría con 2 nodos. Cada API descubre el primario consultando `read_only` en los tres nombres DNS de servicio y actualiza su pool en cuanto vence la caché de 2 s o falla la conexión. InnoDB Cluster evita que un miembro aislado gane solo el primario cuando no alcanza mayoría, pero particiones y recuperación de clientes aún pueden causar transacciones fallidas/ambiguas. La API usa IDs estables para POST repetible. Compare los IDs insertados y recibidos antes/después. No declare RPO cero sin una garantía que cubra commits durables y confirmación al cliente.
+Group Replication opera con tres miembros y mayoría de dos. En la corrida 1, mysql1 se detuvo y mysql3 asumió: MTTR 6320 ms, un HTTP 000 entre 17 muestras, 16 escrituras confirmadas y 18 filas persistidas. En la corrida 2, mysql3 se detuvo y mysql1 asumió: MTTR 5281 ms, 25 muestras exitosas, 25 confirmadas y 26 persistidas.
 
-## MTTR / restauración
+Las escrituras adicionales pudieron persistirse aunque el cliente recibiera timeout o mientras el monitor terminaba. El criterio es que todas las confirmadas estén persistidas: `confirmed_missing=0`, es decir, confirmadas ⊆ persistidas. No se requiere que los conteos confirmados y persistidos sean iguales. Estos resultados no bastan para afirmar RPO cero ante todos los tipos de partición o fallo.
 
-El valor que escribe `falla.sh` es una estimación observacional, con un criterio de recuperación distinto por módulo: API, primer `GET /health` tras detener una réplica; MySQL, primer `POST` exitoso tras detener el primario y verificación de registros; Redis, promoción Sentinel y lectura del valor en el nuevo primario. No equivale al instante exacto en que cada cliente recuperó todas sus operaciones. El trap intenta reponer todos los nodos del stack; confirme estado con `docker compose ps`, `/api/status`, `SENTINEL master ha-cache` y `performance_schema.replication_group_members`. No borre volúmenes. Si el iniciador de DB falla tras una reinicialización, preserve logs y diagnostique antes de repetir.
+## MTTR, indisponibilidad y restauración
+
+`estimated_mttr_ms` mide el ciclo registrado por el script desde la acción de fallo, pasando por elección/espera, hasta la condición de recuperación y restauración. **No equivale al tiempo de indisponibilidad visto por el cliente.** Para ese impacto use el conteo de errores del sondeo y sus códigos HTTP. Por eso el MTTR de una corrida puede ser varios segundos aunque el sondeo no registre errores, como en API y Redis.
+
+El script intenta restaurar los servicios al salir. Confirme el estado con `docker compose ps`, `/api/status`, `SENTINEL master ha-cache` y `performance_schema.replication_group_members`. Preserve CSV/logs y no borre volúmenes durante el diagnóstico.

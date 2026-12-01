@@ -1,31 +1,37 @@
-# Guía secuencial de capturas de la ronda 2
+# Guía secuencial de capturas de la ronda 3
 
-En Ubuntu/WSL2, desde la raíz del repositorio, use el mismo PS1 de `EVIDENCIAS.md` con hora visible:
+En Ubuntu/WSL2, desde la raíz del repositorio, muestre el PS1 y la hora:
 
 ```bash
-cd /ruta/al/grupo-f-servicios-ha
+cd ~/grupo-f-servicios-ha
 export PS1='\[\e[1;36m\][UTP-HA | WSL2 | \u | \D{%H:%M:%S}]\[\e[0m\]:\[\e[1;33m\]\w\[\e[0m\]\$ '
 ```
 
-Cada captura debe mostrar el prompt, la hora y la salida real. Guarde los PNG con los nombres indicados. Tome capturas separadas para los momentos antes/después cuando una fila describa una medición comparativa.
+Conserve los nombres exactos de los PNG existentes. No genere capturas sustitutivas. Para pruebas con fallos, valide antes stack y procedimiento.
 
-**No ejecutar ensayos destructivos o de carga hasta que `bash scripts/verificar_ronda2.sh` termine sin fallos obligatorios.** Docker debe estar iniciado y `bash scripts/stack_up.sh` debe completar antes de cualquier captura que use servicios. Tras `redis-high`, `redis-oom`, el override `nolimits` o los modos Redis `stop`/`kill`, restaure con `bash scripts/stack_up.sh` y confirme salud con `bash scripts/verify_ha.sh`.
+| N.º | Requisito | Archivo PNG | Estado y evidencia |
+|---:|---|---|---|
+| 01 | Entorno, Docker y cgroups v2 | `01_preflight_docker.png` | Capturada: Docker 29.10.1, cgroups v2/cgroupfs, Compose 5.8.1, 46 conexiones/60, 5.8 GiB y 3 CPU. |
+| 02 | Arquitectura HA saludable | `02_stack_salud.png` | Capturada: 12 servicios healthy. |
+| 03 | Validación funcional | `03_verify_ha.png` | Capturada: VALIDATED, API/assets, MySQL online=3, Redis quorum y write/read-back. |
+| 04 | Procesos e hilos | `04_procesos_hilos.png` | Capturada: mysqld PID 1, 56 hilos, single-primary. |
+| 05 | Presupuesto cgroups | `05_cgroups_servicios.png` | Capturada: mysql1 y redis-primary; valores en `EVIDENCIAS.md`. |
+| 06 | Filesystem y page cache | `06_almacenamiento_cache.png` | Capturada: volúmenes nombrados, HTTP 200 y Cached sin cambio tras cinco lecturas. Métrica host WSL. |
+| 07 | E/S por contenedor bajo escrituras | `07_io_por_contenedor.png` | **PENDIENTE**: no hay PNG; no atribuir E/S individual por contenedor. |
+| 08 | Escalado y análisis | `08_escalado_analisis.png` | **PENDIENTE**: existe `results/summary.csv` e iostat 08b; falta captura de `analisis_cuello.py`. |
+| 08b | iostat de campaña limpia | `08b_iostat_campana_limpia.png` | Capturada: await/%util en scale2/scale3; no atribuye por sí sola cuello de botella. |
+| 09 | Redis bajo `memory.high` | `09_redis_memory_high.png` | Capturada: Redis descartable, high=96 MiB, max=128 MiB; p99 941.567 ms y un error en repetición 2; PSI/eventos aumentan, sin OOM. |
+| 10 | OOM por `memory.max` | `10_redis_oom_dmesg.png` | Capturada: high=max, max=128 MiB; dmesg registra procesos redis-server terminados. Redis descartable. |
+| 11 | Failover API | `11_failover_api.png` | Capturada: MTTR 3299 ms, 16 éxitos, 0 errores. |
+| 12 | Failover Redis / Sentinel | `12_failover_redis.png` | Capturada: pausa, MTTR 8858 ms, 34 éxitos, 0 errores. |
+| 12b | Log de promoción Sentinel | `12b_failover_redis_promocion_log.png` | Capturada: master .4→.6, nuevo master, valor preservado. |
+| 13 | Failover MySQL | `13_failover_mysql.png` | Capturada: mysql3→mysql1, MTTR 5281 ms, 25 éxitos, confirmed_missing=0. Reportar también corrida 1 en `EVIDENCIAS.md`. |
+| 14 | Failover conjunto (opcional) | `14_failover_todo.png` | **PENDIENTE**: no hay captura de la secuencia completa. |
 
-| Nº | Requisito del enunciado | Comando exacto | Precondiciones | Duración aproximada | Qué debe verse | Archivo PNG | Sección / figura del informe |
-|---:|---|---|---|---|---|---|---|
-| 01 | Entorno Linux, Docker y cgroups v2 | `bash scripts/preflight.sh; docker info --format 'CgroupVersion={{.CgroupVersion}} CgroupDriver={{.CgroupDriver}}'` | Docker Desktop/Engine activo; ejecutar desde la raíz WSL | 10–30 s | PASS de preflight, versión de cgroups y driver informados por Docker | `evidence/capturas/01_preflight_docker.png` | Metodología, entorno de pruebas |
-| 02 | Despliegue automatizado y arquitectura HA saludable | `bash scripts/stack_up.sh && docker compose ps` | `.env` se genera si no existe; Docker disponible; no ejecutar durante otro ensayo | hasta 5 min | `stack_up` completa y servicios con estado/health real | `evidence/capturas/02_stack_salud.png` | Arquitectura, despliegue |
-| 03 | Verificación funcional reproducible | `bash scripts/verify_ha.sh` | Stack completo y sano | 10–60 s | Texto final `VALIDATED`, con API, assets, MySQL, Redis y lectura/escritura | `evidence/capturas/03_verify_ha.png` | Validación integral |
-| 04 | Procesos e hilos de API y MySQL (Módulo I) | `bash scripts/process_audit.sh api; bash scripts/process_audit.sh mysql1` | API y MySQL1 activos; la imagen puede no incluir `ps`/`top`, en cuyo caso el script reporta el fallback `/proc` | 10–30 s | Procesos, tareas PID 1, `ps -L`, `top -H` si están instalados, y `docker top` | `evidence/capturas/04_procesos_hilos.png` | Módulo I, procesos e hilos |
-| 05 | Límites cgroups v2 por servicio | `for servicio in lb api redis-primary mysql1; do bash scripts/kernel_audit.sh "$servicio"; done` | Los cuatro servicios deben estar activos | 10–30 s | Para cada servicio: `cpu.max`, `memory.max`, `memory.high`, `pids.max`, `oom_score_adj` y límites Docker | `evidence/capturas/05_cgroups_servicios.png` | Módulo II, presupuesto del kernel |
-| 06 | Filesystem, scheduler, E/S y page cache (Módulo III) | Reposo: `bash scripts/io_audit.sh 5; iostat -dx 1 10`. Cache: `dd if=/dev/zero of=/tmp/ha-page-cache-200M.bin bs=1M count=200 conv=fdatasync; awk '/^Cached:/{print}' /proc/meminfo; cat /tmp/ha-page-cache-200M.bin >/dev/null; awk '/^Cached:/{print}' /proc/meminfo; cat /tmp/ha-page-cache-200M.bin >/dev/null; awk '/^Cached:/{print}' /proc/meminfo`. Bajo carga: Terminal A `iostat -dx 1 40`; Terminal B `bash scripts/load.sh 3 1 30s 25` | Stack activo para `io_audit`/load; instalar `sysstat`; requiere al menos 200 MiB libres en `/tmp` | 30–60 s más carga de 30 s | `df`, scheduler, page cache antes y tras dos lecturas, y `iostat` en reposo/bajo carga; son métricas del host WSL, no atribución de volumen | `evidence/capturas/06_almacenamiento_cache.png` | Módulo III, almacenamiento y page cache |
-| 07 | E/S por contenedor bajo escrituras (corrección Figura 6) | `bash scripts/io_audit.sh --escritura` | Stack sano, 5 contenedores activos (`mysql1..3`, `redis-primary`, `redis-replica1`) y API/LB en `127.0.0.1:8082`; inserta hasta 2000 registros de prueba | 1–5 min según latencia | Contadores reales antes/después de `/proc/1/io` e `io.stat`, deltas y cantidad de POST exitosos/fallidos | `evidence/capturas/07_io_por_contenedor.png` | Módulo III, E/S de servicios; reemplazo de Figura 6 |
-| 08 | Escalado API y métricas RPS/p99 | `bash scripts/load.sh 1 3 30s 25; bash scripts/load.sh 2 3 30s 25; bash scripts/load.sh 3 3 30s 25; cat results/summary.csv; python3 scripts/analisis_cuello.py` | Stack sano; instalar `sysstat`; cada bloque ejecuta 3×30 s; no mezclar con otra carga | al menos 5 min | Resumen por réplicas y análisis de todas las repeticiones, con medianas, medias, atípicos, throttling y E/S si hay datos | `evidence/capturas/08_escalado_analisis.png` | Resultados, escalabilidad y cuello de botella |
-| 09 | `memory.high` real de Redis bajo presión | `bash scripts/memory_pressure.sh redis-high` | Pasar verificación de ronda 2; Docker y `.env`; cgroup debe permitir fijar y releer `memory.high` | 1–3 min | Método A/B/C y lectura real del límite; CSV con baseline/presión, PSI, events y p99; si no se fija, mensaje de bloqueo y ninguna afirmación de medición | `evidence/capturas/09_redis_memory_high.png` | Módulo II, memory.high |
-| 10 | `memory.max`, OOM y dmesg del contenedor descartable | `bash scripts/memory_pressure.sh redis-oom` | Pasar verificación; Redis de prueba descartable; permiso del host para leer cgroup/dmesg | 1–4 min | Eventos, estado `OOMKilled`, límites y evidencia dmesg, o aviso explícito si WSL lo restringe | `evidence/capturas/10_redis_oom_dmesg.png` | Módulo II, memory.max/OOM |
-| 11 | Failover de una réplica API | `bash scripts/falla.sh app` | Stack sano; modo automático del script usa API x3 y genera sondeo POST continuo; restaura servicios al salir | 10–30 s | Contenedor víctima, recuperación HTTP, muestras/errores y MTTR estimado en archivos `results/failover_*_app.*` | `evidence/capturas/11_failover_api.png` | Failover de aplicación |
-| 12 | Promoción del primario Redis por Sentinel | `bash scripts/falla.sh redis --modo pause` | Stack sano; el script identifica el primario real desde Sentinel y restaura el contenedor pausado | 10–150 s | Master antes/después, promoción y lectura del valor de prueba; CSV/log del ensayo | `evidence/capturas/12_failover_redis.png` | Alta disponibilidad de caché |
-| 13 | Elección de nuevo primario MySQL | `bash scripts/falla.sh mysql` | Stack sano; API con x3; crea escrituras de prueba y restablece el nodo | 10–90 s | Primario detenido, escritura recuperada, registros persistidos y `integrity_match` | `evidence/capturas/13_failover_mysql.png` | Alta disponibilidad de base de datos |
-| 14 | Dos sondeos concurrentes durante los tres failovers (opcional) | `bash scripts/falla.sh todo` | Stack sano; ejecuta app, Redis y MySQL en secuencia; 150 s por sonda y escenario | al menos 8 min | Resumen CSV por escenario: readiness y ruta usuario por separado, errores, primera falla, recuperación, MTTR e integridad MySQL | `evidence/capturas/14_failover_todo.png` | Disponibilidad y MTTR, anexo opcional |
+## Reglas y límites
 
-La prueba 06 puede producir un archivo temporal de 200 MiB en `/tmp`. La prueba 07 escribe registros de auditoría a la base de datos y no los borra. Las pruebas de failover producen evidencia adicional en `results/`; no edite ni elimine resultados para alterar su apariencia.
+- `estimated_mttr_ms` mide el ciclo del ensayo, incluida acción, elección y restauración; la indisponibilidad observada por el cliente se expresa con errores de sondeo.
+- Integridad MySQL: escrituras confirmadas deben ser subconjunto de persistidas (`confirmed_missing=0`). Filas extra pueden incluir escrituras cuyo cliente recibió timeout y no prueban pérdida.
+- Capturas 09 y 10 son escenarios diferentes en Redis descartable con volumen limpio, no en Redis persistente del stack.
+- Escalabilidad: use tres corridas por tamaño en `results/summary.csv`. De 2 a 3 réplicas el RPS queda casi plano (+0.5 %) y p99 mejora; CPU compartida es hipótesis explicativa, no causalidad aislada.
+- Mediciones/capturas no disponibles en PNG o `results/`: **pendiente de medir**.
