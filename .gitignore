@@ -1,6 +1,10 @@
 .env
 **/.env
 results/raw/*
+!results/summary*.csv
+!results/*.svg
+!results/failover_example.csv
+!results/failover_example.log.example
 evidence/bundles/*
 *.log
 !.gitkeep

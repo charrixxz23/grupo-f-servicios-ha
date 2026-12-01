@@ -22,6 +22,12 @@ Resultados observados en WSL2 Ubuntu 6.18.58.1 con Docker Desktop Engine 29.9.2,
 
 ## Escalabilidad
 
+### Hipótesis de escalado y medición comparativa
+
+Hipótesis pendiente de contrastar con tres o más repeticiones por modo: la suma de cuotas de CPU (≈9.85) excede las 3 CPU visibles en WSL; Redis (0.5 CPU, 908 períodos de throttling previos) y MySQL (1 CPU) son compartidos por todas las réplicas y cada `/api/status` hace `INFO` en Redis y una consulta a MySQL. Estos datos son contexto del ensayo anterior, no una conclusión causal. Ejecute `bash scripts/bench_servicios.sh limits 3 30s 25` y `bash scripts/bench_servicios.sh nolimits 3 30s 25`, luego `python3 -I scripts/analisis_cuello.py` para comparar artefactos de nuevas corridas.
+
+Duración y concurrencia son parámetros explícitos. `load.sh` guarda, cuando las herramientas están disponibles, `iostat -dx 1`, `pidstat -d 1`, `cpu.stat`, `memory.current`, `pids.current`, procesos e hilos observables y `top -H`. El análisis informa muestras y percentiles registrados; no atribuye por sí mismo el cuello de botella. Nuevas comparaciones antes/después: **PENDIENTE DE MEDIR** (ejecutar ambos comandos anteriores en WSL con al menos tres repeticiones por servicio).
+
 Cada escenario ejecutó tres corridas de 10 s con concurrencia 10, idéntica consulta `/api/status`, calentamiento de 3 s y carga local. Promedios de `results/summary.csv`:
 
 | Réplicas API | RPS promedio | Latencia media | p95 promedio | p99 promedio | Errores / no 2xx |
@@ -32,7 +38,7 @@ Cada escenario ejecutó tres corridas de 10 s con concurrencia 10, idéntica con
 
 La segunda réplica aumentó el RPS promedio 2.6% frente a una; tres réplicas quedaron 7.8% por debajo de una. En esta carga pequeña no se observó escalado lineal; el cliente, el límite de 3 CPU de WSL, Docker Desktop y el acceso por disco Windows pueden dominar. La conclusión es específica a este ensayo. Consulte el gráfico [escalabilidad.svg](../results/escalabilidad.svg) y los JSON/CSV por corrida.
 
-Una corrida separada durante presión de memoria concurrente usó 25 conexiones durante 20 s: 8,240 solicitudes, 412 RPS, p99 210.2 ms y 0 errores. La prueba no produjo PSI ni `memory.events high`, así que sirve como medición de carga simultánea, no como evidencia de throttling por `memory.high`.
+El repositorio y el informe PDF contienen dos valores distintos para la corrida de presión de memoria: Markdown, 8,240 solicitudes / 412 RPS / p99 210.2 ms; PDF, 28,700 solicitudes / 1,435 RPS / p99 50.59 ms. **Ambos quedan a reconciliar contra `results/raw/pressure_high_*.json`**. Ejecute `bash scripts/verificar_cifras.sh`; hasta cotejar los JSON originales no se elige ninguna cifra ni se presenta como resuelta. La prueba histórica anotó que no produjo PSI ni `memory.events high`, de modo que la carga simultánea no demuestra throttling por `memory.high`.
 
 ## Failover medido
 
