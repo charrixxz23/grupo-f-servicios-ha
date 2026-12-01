@@ -1,0 +1,6 @@
+before={"replica":"4b2d07392dbe","pid":1,"mysql":true,"mysqlNode":{"hostname":"mysql1","read_only":0},"redis":true,"redisRole":"master"}
+stopping_mysql=mysql1
+mysql_write_recovered=1
+recovered_at_ms=1796091782426 estimated_mttr_ms=6320
+samples=17 success=16 errors=1
+primary_after=mysql3 confirmed_writes=16 persisted_records=18 integrity_match=false
