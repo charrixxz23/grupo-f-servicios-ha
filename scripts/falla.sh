@@ -123,7 +123,13 @@ if [[ "$scenario" == mysql ]]; then
     sleep 1
   done
   [[ "$stored" =~ ^[0-9]+$ ]] || die "No se pudo consultar la integridad en $primary_after."
-  echo "primary_after=$primary_after confirmed_writes=$confirmed persisted_records=$stored integrity_match=$([[ "$stored" -eq "$confirmed" ]] && echo true || echo false)" | tee -a "$logf"
-  [[ "$stored" -eq "$confirmed" ]] || die "Integridad MySQL no coincide: confirmadas=$confirmed persistidas=$stored."
+  # Criterio de durabilidad: toda escritura confirmada (HTTP 201) debe existir en el primario tras la elección.
+  # Pueden existir filas "escritas pero no confirmadas" (sondeo con timeout del cliente o en vuelo al detener el monitor); no son pérdida.
+  stored_ids="$("${COMPOSE[@]}" exec -T "$primary_after" sh -ec "mysql -uroot -p\"\$MYSQL_ROOT_PASSWORD\" -Nse \"SELECT SUBSTRING_INDEX(id,'-',-1) FROM ha_lab.records WHERE id LIKE '${run}-%' AND id <> '${run}-recovery'\"" 2>/dev/null | LC_ALL=C sort -u || true)"
+  confirmed_ids="$(awk -F, 'NR>1 && $2==201{print NR-1}' "$csv" | LC_ALL=C sort -u)"
+  missing="$(LC_ALL=C comm -23 <(printf '%s\n' "$confirmed_ids") <(printf '%s\n' "$stored_ids") | grep -c . || true)"
+  unconfirmed="$(LC_ALL=C comm -13 <(printf '%s\n' "$confirmed_ids") <(printf '%s\n' "$stored_ids") | grep -c . || true)"
+  echo "primary_after=$primary_after confirmed_writes=$confirmed persisted_records=$stored confirmed_missing=$missing unconfirmed_persisted=$unconfirmed integrity_match=$([[ "$missing" -eq 0 ]] && echo true || echo false)" | tee -a "$logf"
+  [[ "$missing" -eq 0 ]] || die "Integridad MySQL: $missing escritura(s) confirmada(s) NO están persistidas (confirmadas=$confirmed persistidas=$stored)."
 fi
 echo 'restoration_requested=true' | tee -a "$logf"

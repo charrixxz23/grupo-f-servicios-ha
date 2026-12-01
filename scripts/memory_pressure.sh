@@ -6,12 +6,14 @@ check_only=0
 if [[ "${1:-}" == --check ]]; then check_only=1; mode=redis-high; else mode="${1:-}"; fi
 [[ "$mode" =~ ^(high|oom|redis-high|redis-oom)$ ]] || die 'Use high, oom, redis-high o redis-oom.'
 
+# docker exec con tiempo máximo: bajo memory.high el contenedor puede quedar frenado y un exec colgaría el script.
+dexec() { timeout "${DEXEC_TIMEOUT:-15}" docker exec "$@"; }
 cg_id=''
 nsenter_image="${NSENTER_IMAGE:-alpine:3}"
 cg_get() {
   local file="$1" id_full value path
   [[ "$file" =~ ^(memory\.high|memory\.max)$ ]] || return 2
-  if value="$(docker exec "$cg_id" cat "/sys/fs/cgroup/$file" 2>/dev/null)"; then printf '%s\n' "$value"; return 0; fi
+  if value="$(dexec "$cg_id" cat "/sys/fs/cgroup/$file" 2>/dev/null)"; then printf '%s\n' "$value"; return 0; fi
   id_full="$(docker inspect -f '{{.Id}}' "$cg_id" 2>/dev/null)" || return 1
   for path in "/sys/fs/cgroup/docker/$id_full/$file" "/sys/fs/cgroup/system.slice/docker-$id_full.scope/$file"; do
     if [[ -r "$path" ]]; then cat "$path"; return $?; fi
@@ -22,8 +24,8 @@ cg_set() {
   local file="$1" value="$2" id_full path observed
   [[ "$file" =~ ^(memory\.high|memory\.max)$ && "$value" =~ ^([0-9]+|max)$ ]] || { echo 'ERROR: archivo/valor cgroup no permitido.' >&2; return 2; }
   # Método A: intento de escritura real y lectura posterior dentro del contenedor.
-  if docker exec "$cg_id" sh -c "printf '%s\\n' '$value' > '/sys/fs/cgroup/$file'" 2>/dev/null; then
-    observed="$(docker exec "$cg_id" cat "/sys/fs/cgroup/$file" 2>/dev/null || true)"
+  if dexec "$cg_id" sh -c "printf '%s\\n' '$value' > '/sys/fs/cgroup/$file'" 2>/dev/null; then
+    observed="$(dexec "$cg_id" cat "/sys/fs/cgroup/$file" 2>/dev/null || true)"
     if [[ "$observed" == "$value" ]]; then CG_METHOD=A; CG_VALUE="$observed"; return 0; fi
   fi
   id_full="$(docker inspect -f '{{.Id}}' "$cg_id" 2>/dev/null)" || id_full=''
@@ -51,10 +53,10 @@ if [[ "$mode" == redis-high || "$mode" == redis-oom ]]; then
   id=''; cg_id=''
   cleanup_redis() {
     if [[ -n "$cg_id" ]]; then cg_set memory.high max >/dev/null 2>&1 || true; fi
-    [[ -z "$id" ]] || docker rm -f "$id" >/dev/null 2>&1 || true
+    [[ -z "$id" ]] || docker rm -f -v "$id" >/dev/null 2>&1 || true
   }
   trap cleanup_redis EXIT
-  REDIS_MAXMEMORY=0 "${COMPOSE[@]}" --profile tools up -d --force-recreate redis-pressure
+  REDIS_MAXMEMORY=0 "${COMPOSE[@]}" --profile tools up -d --force-recreate -V redis-pressure
   id="$("${COMPOSE[@]}" --profile tools ps -q redis-pressure)"
   [[ -n "$id" ]] || die 'No se pudo iniciar Redis desechable.'
   cg_id="$id"
@@ -71,33 +73,35 @@ if [[ "$mode" == redis-high || "$mode" == redis-oom ]]; then
   fi
   echo "VERIFICADO: método=$CG_METHOD; memory.high=$high_limit; memory.max=$memory_max; REDIS_MAXMEMORY=0" | tee -a "$logf"
   if (( check_only )); then echo "--check: método $CG_METHOD puede escribir y leer memory.high; no se ejecutó carga."; exit 0; fi
+  echo "estado inicial Redis desechable: $(dexec "$id" sh -ec 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli DBSIZE; REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli INFO memory | grep -E "^used_memory_human:"' 2>&1 | tr '\n\r' '  ')" | tee -a "$logf"
 
   printf 'timestamp,fase,repeticion,memory_high,memory_max,memory_current,events_high,events_max,events_oom,events_oom_kill,psi_some_avg10,psi_some_avg60,psi_full_avg10,psi_full_avg60,used_memory,evicted_keys,latency_p99_ms,errores\n' >"$out"
   raw_prefix="results/raw/memory_pressure_${mode}_${stamp}"
   benchmark_p99() {
-    local label="$1" rep="$2" raw="${raw_prefix}_${label}_${rep}.csv"
-    if ! docker exec "$id" sh -ec 'redis-benchmark -a "$REDIS_PASSWORD" --csv -n 1000 -t ping' >"$raw" 2>&1; then echo NA; return 0; fi
+    local label="$1" rep="$2"
+    local raw="${raw_prefix}_${label}_${rep}.csv"
+    if ! timeout "${BENCH_TIMEOUT:-30}" docker exec "$id" sh -ec 'redis-benchmark -a "$REDIS_PASSWORD" --csv -n 1000 -t ping' >"$raw" 2>&1; then echo NA; return 0; fi
     parse_p99_redis_csv "$raw"
   }
   sample() {
     local phase="$1" rep="$2" p99="${3:-NA}" current events pressure info event_high event_max event_oom event_oom_kill some10 some60 full10 full60 used evicted errors=0
-    current="$(docker exec "$id" cat /sys/fs/cgroup/memory.current 2>/dev/null || echo unavailable)"
-    events="$(docker exec "$id" cat /sys/fs/cgroup/memory.events 2>/dev/null || true)"
+    current="$(dexec "$id" cat /sys/fs/cgroup/memory.current 2>/dev/null || echo unavailable)"
+    events="$(dexec "$id" cat /sys/fs/cgroup/memory.events 2>/dev/null || true)"
     event_high="$(awk '$1=="high"{print $2}' <<<"$events")"; event_max="$(awk '$1=="max"{print $2}' <<<"$events")"; event_oom="$(awk '$1=="oom"{print $2}' <<<"$events")"; event_oom_kill="$(awk '$1=="oom_kill"{print $2}' <<<"$events")"
-    pressure="$(docker exec "$id" cat /sys/fs/cgroup/memory.pressure 2>/dev/null || true)"
+    pressure="$(dexec "$id" cat /sys/fs/cgroup/memory.pressure 2>/dev/null || true)"
     some10="$(awk '/^some /{for(i=1;i<=NF;i++)if($i~/avg10=/){split($i,a,"=");print a[2]}}' <<<"$pressure")"; some60="$(awk '/^some /{for(i=1;i<=NF;i++)if($i~/avg60=/){split($i,a,"=");print a[2]}}' <<<"$pressure")"
     full10="$(awk '/^full /{for(i=1;i<=NF;i++)if($i~/avg10=/){split($i,a,"=");print a[2]}}' <<<"$pressure")"; full60="$(awk '/^full /{for(i=1;i<=NF;i++)if($i~/avg60=/){split($i,a,"=");print a[2]}}' <<<"$pressure")"
-    info="$(docker exec "$id" sh -ec 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli INFO memory' 2>/dev/null || true)"
+    info="$(dexec "$id" sh -ec 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli INFO memory' 2>/dev/null || true)"
     used="$(awk -F: '/^used_memory:/{print $2}' <<<"$info" | tr -d '\r')"; evicted="$(awk -F: '/^evicted_keys:/{print $2}' <<<"$info" | tr -d '\r')"
-    docker exec "$id" sh -ec 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli PING >/dev/null' 2>/dev/null || errors=1
+    dexec "$id" sh -ec 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli PING >/dev/null' 2>/dev/null || errors=1
     printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' "$(date -Is)" "$phase" "$rep" "$high_limit" "$memory_max" "$current" "${event_high:-NA}" "${event_max:-NA}" "${event_oom:-NA}" "${event_oom_kill:-NA}" "${some10:-NA}" "${some60:-NA}" "${full10:-NA}" "${full60:-NA}" "${used:-NA}" "${evicted:-NA}" "$p99" "$errors" >>"$out"
     printf '%s\n' "$phase rep=$rep memory.current=$current events(high=${event_high:-NA},max=${event_max:-NA},oom=${event_oom:-NA},oom_kill=${event_oom_kill:-NA}) PSI(some10=${some10:-NA},some60=${some60:-NA},full10=${full10:-NA},full60=${full60:-NA}) Redis(used_memory=${used:-NA},evicted_keys=${evicted:-NA}) p99_ms=$p99 errors=$errors" >>"$logf"
   }
   for rep in 1 2 3; do p99="$(benchmark_p99 baseline "$rep")"; sample baseline "$rep" "$p99"; done
   if [[ "$mode" == redis-high ]]; then
-    docker exec "$id" sh -ec 'redis-benchmark -a "$REDIS_PASSWORD" -q -n 7000 -r 7000 -d 16384 -t set' >"${raw_prefix}_pressure.txt" 2>&1 & bench=$!
+    timeout "${PRESSURE_TIMEOUT:-90}" docker exec "$id" sh -ec 'redis-benchmark -a "$REDIS_PASSWORD" -q -n 7000 -r 7000 -d 16384 -t set' >"${raw_prefix}_pressure.txt" 2>&1 & bench=$!
   else
-    docker exec "$id" sh -ec 'redis-benchmark -a "$REDIS_PASSWORD" -q -n 100000 -r 100000 -d 65536 -t set' >"${raw_prefix}_pressure.txt" 2>&1 & bench=$!
+    timeout "${PRESSURE_TIMEOUT:-90}" docker exec "$id" sh -ec 'redis-benchmark -a "$REDIS_PASSWORD" -q -n 100000 -r 100000 -d 65536 -t set' >"${raw_prefix}_pressure.txt" 2>&1 & bench=$!
   fi
   for rep in 1 2 3; do p99="$(benchmark_p99 pressure "$rep")"; sample pressure "$rep" "$p99"; sleep 1; done
   while kill -0 "$bench" 2>/dev/null; do sample during monitor NA; sleep 1; done

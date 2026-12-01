@@ -1,0 +1,5 @@
+before={"replica":"e6112f9e7b8e","pid":1,"mysql":true,"mysqlNode":{"hostname":"mysql1","read_only":0},"redis":true,"redisRole":"master"}
+stopping_api=4b2d07392dbe33bc04ba43a06ec0c92e6ca9ed1f07fe3f91725991455ee32b6c
+recovered_at_ms=1796091561759 estimated_mttr_ms=3299
+samples=16 success=16 errors=0
+restoration_requested=true
