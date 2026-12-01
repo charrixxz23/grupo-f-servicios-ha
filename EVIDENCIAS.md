@@ -37,4 +37,4 @@ La guía secuencial está en [GUIA_CAPTURAS.md](evidence/capturas/GUIA_CAPTURAS.
 - Ambas pruebas de memoria fueron en Redis descartable y volumen limpio (inicio: 0 claves, used_memory_human=1.01M), no en Redis del stack.
 - `results/summary.csv`: tres corridas de 30 s por fila, concurrencia 25, cero errores. 1 réplica: 717.3 RPS, media 40.9 ms, p95 139.4 ms, p99 184.2 ms. 2: 1609.6 RPS, 15.8 ms, 35.9 ms, 62.8 ms. 3: 1617.6 RPS, 15.5 ms, 29.8 ms, 43.0 ms. De 2 a 3 réplicas RPS aumentó 0.5 % y p99 mejoró. El límite de 3 CPU compartidas es explicación compatible, no causalidad demostrada.
 
-Datos no disponibles en estas instrucciones ni en `results/`: **pendiente de medir**. No edite PDF, DOCX ni PPTX.
+Datos no disponibles en `results/`: **pendiente de medir**.

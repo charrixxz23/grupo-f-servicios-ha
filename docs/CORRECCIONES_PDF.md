@@ -1,6 +1,6 @@
 # Correcciones accionables para la versión PDF
 
-Esta revisión es solo una guía. No se modificó el DOCX ni el PDF. Al inspeccionar las leyendas y las imágenes incrustadas del DOCX, se encontró que las figuras 5 y 6 no coinciden con sus pies de figura.
+Nota histórica de trabajo: las leyendas de las figuras 5 y 6 ya se corrigieron en el DOCX y el PDF finales de la ronda 3. Se conserva solo como registro de la revisión. Al inspeccionar las leyendas y las imágenes incrustadas del DOCX, se encontró que las figuras 5 y 6 no coinciden con sus pies de figura.
 
 ## Figura 5 — evidencia OOM con leyenda de `memory.high`
 
