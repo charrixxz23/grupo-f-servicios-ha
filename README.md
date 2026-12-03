@@ -1,6 +1,6 @@
 # Servicios en producción con alta disponibilidad (HA)
 
-Proyecto semestral de **Sistemas Operativos (0689)** — Universidad Tecnológica de Panamá (UTP), Grupo 1SF134 · **Grupo F**.  
+Proyecto semestral de **Sistemas Operativos (0689)** — Universidad Tecnológica de Panamá (UTP), Grupo 1IL143 · **Grupo F**.  
 El repositorio contiene el código del laboratorio, los scripts reproducibles de despliegue, carga, failover y auditoría del kernel, la documentación técnica, el informe final (PDF y DOCX) y la presentación.
 
 ## Arquitectura
