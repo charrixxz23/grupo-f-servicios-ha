@@ -19,8 +19,7 @@ El repositorio contiene el código del laboratorio, los scripts reproducibles de
 - Entorno Linux con **cgroups v2** habilitados (Windows 11 + WSL2 Ubuntu + Docker Desktop, o máquina virtual Ubuntu 24.04 con Docker Engine).
 - Docker Engine y **Docker Compose v2**, `bash`, `curl`, `openssl` y `python3`.
 - Paquete `sysstat` (`iostat`, `pidstat`) y `procps` para auditorías de procesos y E/S.
-
-Para repetir la campaña de rendimiento wrk, instale además `wrk` en WSL2: `sudo apt install wrk`. Consulte el método, los datos E1–E9 y sus limitaciones en [docs/ESCALABILIDAD_WRK.md](docs/ESCALABILIDAD_WRK.md); los comandos de medición están en [docs/EXPERIMENTOS.md](docs/EXPERIMENTOS.md). `python3 scripts/resumen_wrk.py` resume archivos crudos existentes; no genera mediciones.
+- Opcional: `wrk` (`sudo apt install wrk`) si se desea repetir las pruebas de carga HTTP alternativas documentadas en [docs/EXPERIMENTOS.md](docs/EXPERIMENTOS.md).
 
 ## Inicio rápido
 
@@ -54,18 +53,15 @@ El primer arranque crea un archivo `.env` local con credenciales aleatorias gene
 | `scripts/memory_pressure.sh high\|oom\|redis-high\|redis-oom` | Prueba presión/OOM aislados; `redis-high` aborta si no puede verificar memory.high real. |
 | `scripts/io_audit.sh [repeticiones_assets=5]` | Guarda dispositivos, montajes, scheduler, volúmenes y una lectura de page cache. |
 | `python3 -I scripts/analisis_cuello.py` | Resume throttling, RPS/p99 y await/%util desde artefactos existentes. |
-| `scripts/verificar_cifras.sh` | Compara solicitudes/RPS/p99 desde JSON pressure_high existentes; declara pendiente si no existen. |
 
-*(Los módulos auxiliares `scripts/common.sh` y `scripts/summarize.py` son dependencias internas utilizadas por los scripts anteriores).*
+*(Los módulos auxiliares `scripts/common.sh`, `scripts/summarize.py`, `scripts/pool_budget.sh` y `scripts/resumen_wrk.py` son utilidades de apoyo empleadas por los scripts anteriores).*
 
 ## Entregables y documentación
 
 - [Informe del proyecto (PDF)](docs/Grupo_F_Proyecto_Semestral_HA.pdf)
 - [Informe del proyecto (DOCX)](docs/Grupo_F_Proyecto_Semestral_HA.docx)
 - [Presentación (PPTX)](docs/Grupo_F_Presentacion_HA.pptx)
-- [Guía de evidencias](EVIDENCIAS.md)
-- Documentación técnica adicional en `docs/` (`ARQUITECTURA.md`, `KERNEL.md`, `EXPERIMENTOS.md`, `FAILOVER.md`, `RESULTADOS.md`).
-- [Adiciones listas para el informe: hipótesis y comparación industrial](docs/INFORME_ADICIONES.md)
-- [Resultados wrk: escalado y cuello de botella](docs/ESCALABILIDAD_WRK.md)
+- [Evidencias del laboratorio](EVIDENCIAS.md)
+- Documentación técnica en `docs/` (`ARQUITECTURA.md`, `KERNEL.md`, `EXPERIMENTOS.md`, `FAILOVER.md`, `RESULTADOS.md`).
 
 > **Nota de privacidad:** En la versión pública del informe incluida en este repositorio se omitieron los números de cédula de los integrantes por privacidad, dado que el repositorio es de acceso público. Asimismo, el archivo `.env` real, los registros crudos (`results/raw/`) y las bitácoras locales (`*.log`) se excluyen del control de versiones.

@@ -1,2 +1,0 @@
-# Ejemplo mínimo, solo encabezado; no contiene una corrida ni métricas.
-timestamp,status,latency_ms,replica

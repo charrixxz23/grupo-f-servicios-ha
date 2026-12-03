@@ -9,11 +9,11 @@
 | MySQL corrida 1: mysql1 se detiene y mysql3 asume | 6320 ms | 16/17, 1 HTTP 000 | Timeout de cliente de aproximadamente 4 s durante la elección. |
 | MySQL corrida 2: mysql3 se detiene y mysql1 asume | 5281 ms | 25/25, 0 errores | Primario mysql1; integridad validada. |
 
-Los valores corresponden a resultados de ronda 3, no a revalidaciones históricas anteriores guardadas en otros artefactos.
+Los valores corresponden a los registros conservados en `results/failover_20261130T*.{csv,log}`.
 
 ## API y secuencia de escenarios
 
-Con tres réplicas, Nginx pasivo deja de enviar tráfico a la instancia que falla y sigue usando las restantes. `GET /health/ready` incluye dependencias y puede responder 503 mientras una está caída. La corrida de ronda 3 de `falla.sh app` registró 16 sondeos exitosos y cero errores.
+Con tres réplicas, Nginx pasivo deja de enviar tráfico a la instancia que falla y sigue usando las restantes. `GET /health/ready` incluye dependencias y puede responder 503 mientras una está caída. La corrida de `falla.sh app` registró 16 sondeos exitosos y cero errores.
 
 El modo `falla.sh todo` ejecuta los escenarios de aplicación, Redis y MySQL secuencialmente, con ambas sondas en paralelo durante 150 s por escenario. Mide `/health/ready` y `GET /api/records/sondeo-ha`; para la ruta de usuario acepta `--ok-codes 200,404`, pues un 404 confirma que la ruta respondió, mientras 5xx y `000` cuentan como error. El resumen CSV reúne disponibilidad, códigos HTTP, recuperación, MTTR e integridad. El script registra la primera falla y el primer bloque de tres éxitos consecutivos; el MTTR de la sonda se calcula entre esos hitos. Revise las filas por escenario/sonda y los CSV crudos.
 

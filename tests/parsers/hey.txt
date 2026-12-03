@@ -1,2 +1,0 @@
-# SINTÉTICO: fixture para probar el parser, no es una medición del proyecto.
-  99% in 0.0450 secs
